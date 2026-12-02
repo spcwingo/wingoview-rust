@@ -6,7 +6,12 @@ mod slideshow;
 mod zoom;
 
 pub use app::{Command, ViewerApp};
-
+pub use filter_factory::{
+    filter_factory_enabled, filter_factory_status, filter_factory_status_message,
+    is_filter_factory_available, show_filter_factory_warning, search_paths,
+    PLUGIN_DLL_NAMES, is_plugin_dll_32_available, is_plugin_dll_64_available,
+    is_msvcrt10_available, open_url, get_install_locations_display
+};
 use eframe::egui;
 use std::path::PathBuf;
 
