@@ -639,7 +639,7 @@ impl ViewerApp {
                     rect.min + (rect.size() - scaled) * 0.5,
                     scaled,
                 );
-                ui.image((texture.id(), image_rect.size()));
+                ui.put(image_rect, egui::Image::new(texture).fit_to_exact_size(scaled));
             } else {
                 ui.centered_and_justified(|ui| {
                     ui.label("No image loaded. Use File > Open to load an image.");
@@ -714,17 +714,83 @@ impl ViewerApp {
         // Thumbnails implementation
     }
 
-    fn show_burn_dialog(&mut self, _ctx: &Context) {
-        // Burn dialog implementation
+    fn show_burn_dialog(&mut self, ctx: &Context) {
+        if !self.show_burn {
+            return;
+        }
+        egui::Window::new("Burn ISO")
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Device:");
+                    ui.text_edit_singleline(&mut self.burn_device);
+                });
+                ui.checkbox(&mut self.burn_simulate, "Simulate (no write)");
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button("Burn").clicked() {
+                        self.status = "Burn not yet implemented".to_owned();
+                        self.show_burn = false;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.show_burn = false;
+                    }
+                });
+            });
     }
 
-    fn show_scan_dialog(&mut self, _ctx: &Context) {
-        // Scan dialog implementation
+    fn show_scan_dialog(&mut self, ctx: &Context) {
+        if !self.show_scan {
+            return;
+        }
+        egui::Window::new("Scan")
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Device:");
+                    ui.text_edit_singleline(&mut self.scan_destination);
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Scan").clicked() {
+                        self.status = "Scan not yet implemented".to_owned();
+                        self.show_scan = false;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.show_scan = false;
+                    }
+                });
+            });
     }
 
-    fn show_print_dialog(&mut self, _ctx: &Context) {
-        // Print dialog implementation
+    fn show_print_dialog(&mut self, ctx: &Context) {
+        if !self.show_print {
+            return;
+        }
+        egui::Window::new("Print")
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Printer:");
+                    ui.text_edit_singleline(&mut self.print_destination);
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Print").clicked() {
+                        self.status = "Print not yet implemented".to_owned();
+                        self.show_print = false;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.show_print = false;
+                    }
+                });
+            });
     }
+
+
+
+
 
     fn show_email_dialog(&mut self, _ctx: &Context) {
         // Email dialog implementation
@@ -901,9 +967,15 @@ impl ViewerApp {
                     self.save_file(&path);
                 }
             }
-            Command::Print => { /* ... */ }
-            Command::Scan => { /* ... */ }
-            Command::Burn => { /* ... */ }
+            Command::Print => {
+                self.show_print = true;
+            }
+            Command::Scan => {
+                self.show_scan = true;
+            }
+            Command::Burn => {
+                self.show_burn = true;
+            }
             Command::Exit => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
