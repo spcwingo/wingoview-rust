@@ -232,10 +232,11 @@ pub struct ViewerApp {
     show_burn: bool,
     burn_device: String,
     burn_simulate: bool,
-    history: Vec<Image>,
-    history_index: usize,
     error: Option<String>,
     status: String,
+    history: Vec<Image>,
+    history_index: usize,
+    adjustment_original: Option<Image>,
 }
 
 impl ViewerApp {
@@ -553,6 +554,12 @@ impl ViewerApp {
         let mut apply = false;
         let mut reset = false;
         let mut cancel = false;
+        
+        // Store the original image when dialog opens
+        if self.adjustment_original.is_none() {
+            self.adjustment_original = self.image.clone();
+        }
+        
         egui::Window::new("Brightness / Contrast / Gamma")
             .collapsible(false)
             .resizable(false)
@@ -584,20 +591,31 @@ impl ViewerApp {
             });
         self.show_adjustments = open && !cancel;
         if !apply {
+            if cancel {
+                // Restore original on cancel
+                if let Some(original) = self.adjustment_original.take() {
+                    self.set_image(ctx, original);
+                }
+            }
             return;
         }
         if reset {
             self.adjust_brightness = 0;
             self.adjust_contrast = 0;
             self.adjust_gamma = 1.0;
+            // Reset to original
+            if let Some(original) = self.adjustment_original.take() {
+                self.set_image(ctx, original);
+            }
             return;
         }
         self.show_adjustments = false;
+        let original = self.adjustment_original.take().unwrap();
         let brightness = self.adjust_brightness;
         let contrast = self.adjust_contrast;
         let gamma = self.adjust_gamma;
-        self.try_transform(ctx, "Brightness/Contrast/Gamma applied", |image| {
-            let mut img = image.clone();
+        self.try_transform(ctx, "Brightness/Contrast/Gamma applied", |_image| {
+            let mut img = original.clone();
             if brightness != 0 {
                 img = wv_effects::brightness(&img, brightness);
             }
@@ -1569,6 +1587,7 @@ impl Default for ViewerApp {
             burn_simulate: false,
             history: Vec::new(),
             history_index: 0,
+            adjustment_original: None,
             error: None,
             status: String::new(),
         }
