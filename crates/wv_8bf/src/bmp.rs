@@ -66,6 +66,28 @@ impl BmpImage {
     pub fn stride(&self) -> Result<usize> {
         packed_stride(self.width, self.channels)
     }
+    /// Create a BmpImage from RGBA pixels, handling row alignment
+    pub fn from_rgba(width: u32, height: u32, rgba_pixels: Vec<u8>) -> Result<Self> {
+        let channels = 4;
+        let packed = packed_stride(width, channels)?;
+        let stride = align_stride(packed)?;
+        let expected = stride.checked_mul(height as usize)
+            .ok_or_else(|| Error::Invalid("BMP storage size overflow".into()))?;
+        if rgba_pixels.len() != width as usize * height as usize * 4 {
+            return Err(Error::Invalid(format!(
+                "RGBA buffer has {} bytes, expected {}",
+                rgba_pixels.len(),
+                width as usize * height as usize * 4
+            )));
+        }
+        let mut pixels = vec![0_u8; expected];
+        for y in 0..height as usize {
+            let src_start = y * width as usize * 4;
+            let dst_start = y * stride;
+            pixels[dst_start..dst_start + packed].copy_from_slice(&rgba_pixels[src_start..src_start + packed]);
+        }
+        Self::new(width, height, channels, pixels)
+    }
 }
 
 pub fn read_bmp(path: &Path) -> Result<BmpImage> {

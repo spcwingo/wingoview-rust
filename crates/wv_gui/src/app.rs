@@ -1,4 +1,4 @@
-use crate::filter_factory::{filter_factory_enabled, filter_factory_status_message, is_filter_factory_available, show_filter_factory_warning};
+use crate::filter_factory::{filter_factory_enabled, filter_factory_status, filter_factory_status_message, is_filter_factory_available, show_filter_factory_warning, search_paths, PLUGIN_DLL_NAMES};
 use crate::GuiOptions;
 use crate::navigation::Navigation;
 use crate::selection::{PixelSelection, ScreenSelection};
@@ -80,6 +80,8 @@ pub enum Command {
     Scan,
     Burn,
     Exit,
+    Undo,
+    Redo,
     Crop,
     ClearSelection,
     RotateClockwise,
@@ -227,6 +229,8 @@ pub struct ViewerApp {
     show_burn: bool,
     burn_device: String,
     burn_simulate: bool,
+    history: Vec<Image>,
+    history_index: usize,
     error: Option<String>,
     status: String,
 }
@@ -334,6 +338,7 @@ impl ViewerApp {
         description: &str,
         operation: impl FnOnce(&Image) -> Image,
     ) {
+        self.push_history(ctx);
         self.try_transform(ctx, description, |image| Ok(operation(image)));
     }
 
@@ -343,6 +348,7 @@ impl ViewerApp {
         description: &str,
         operation: impl FnOnce(&Image) -> wv_core::Result<Image>,
     ) {
+        self.push_history(ctx);
         let Some(image) = self.image.as_ref() else {
             self.error = Some("There is no image to edit. Open an image first.".to_owned());
             return;
@@ -361,7 +367,48 @@ impl ViewerApp {
         }
     }
 
+    fn push_history(&mut self, ctx: &Context) {
+        if let Some(image) = &self.image {
+            if self.history_index < self.history.len() {
+                self.history.truncate(self.history_index);
+            }
+            self.history.push(image.clone());
+            if self.history.len() > 50 {
+                self.history.remove(0);
+            } else {
+                self.history_index = self.history.len();
+            }
+        }
+    }
+
+    fn undo(&mut self, ctx: &Context) {
+        if self.history_index > 0 {
+            self.history_index -= 1;
+            if let Some(image) = self.history.get(self.history_index) {
+                self.set_image(ctx, image.clone());
+                self.modified = true;
+                self.status = "Undo".to_owned();
+            }
+        } else {
+            self.status = "Nothing to undo".to_owned();
+        }
+    }
+
+    fn redo(&mut self, ctx: &Context) {
+        if self.history_index + 1 < self.history.len() {
+            self.history_index += 1;
+            if let Some(image) = self.history.get(self.history_index) {
+                self.set_image(ctx, image.clone());
+                self.modified = true;
+                self.status = "Redo".to_owned();
+            }
+        } else {
+            self.status = "Nothing to redo".to_owned();
+        }
+    }
+
     fn crop_selection(&mut self, ctx: &Context) {
+        self.push_history(ctx);
         let Some(selection) = self.selection else {
             self.error = Some("No selection to crop".to_owned());
             return;
@@ -852,8 +899,107 @@ impl ViewerApp {
             self.error = Some(filter_factory_status_message());
             return;
         }
-        // 8BF filter implementation would go here
-        self.status = "8BF filter applied".to_owned();
+        let Some(image) = &self.image else {
+            self.error = Some("No image loaded".to_owned());
+            return;
+        };
+        let Some(loaded_path) = &self.loaded_path else {
+            self.error = Some("No source file path".to_owned());
+            return;
+        };
+
+        // Save current image as BMP to temp file
+        let temp_dir = std::env::temp_dir();
+        let input_bmp = temp_dir.join("wingoview-8bf-input.bmp");
+        let output_bmp = temp_dir.join("wingoview-8bf-output.bmp");
+        
+        let bmp_image = match wv_8bf::BmpImage::from_rgba(
+            image.width() as u32,
+            image.height() as u32,
+            image.as_rgba().to_vec(),
+        ) {
+            Ok(bmp) => bmp,
+            Err(e) => {
+                self.error = Some(format!("Failed to create BMP: {e}"));
+                return;
+            }
+        };
+        
+        if let Err(e) = wv_8bf::write_bmp(&input_bmp, &bmp_image) {
+            self.error = Some(format!("Failed to write temp BMP: {e}"));
+            return;
+        }
+
+        // Find host and filter
+        let status = filter_factory_status();
+        let host_path = match status {
+            crate::filter_factory::FilterFactoryStatus::Available => {
+                // Find pspiHost.dll
+                let paths = crate::filter_factory::search_paths();
+                paths.iter()
+                    .filter_map(|p| {
+                        let host = p.join("pspiHost.dll");
+                        if host.exists() { Some(host) } else { None }
+                    })
+                    .next()
+            }
+            _ => None,
+        };
+        let host_path = match host_path {
+            Some(p) => p,
+            None => {
+                self.error = Some("pspiHost.dll not found".to_owned());
+                return;
+            }
+        };
+
+        let filter_path = match status {
+            crate::filter_factory::FilterFactoryStatus::Available => {
+                let paths = crate::filter_factory::search_paths();
+                paths.iter()
+                    .filter_map(|p| {
+                        for name in crate::filter_factory::PLUGIN_DLL_NAMES {
+                            let filter = p.join(name);
+                            if filter.exists() { return Some(filter); }
+                        }
+                        None
+                    })
+                    .next()
+            }
+            _ => None,
+        };
+        let filter_path = match filter_path {
+            Some(p) => p,
+            None => {
+                self.error = Some("PLUGIN.dll not found".to_owned());
+                return;
+            }
+        };
+
+        self.push_history(ctx);
+        
+        // Run 8BF filter
+        let result = wv_8bf::apply_filter(&host_path, &filter_path, &input_bmp, &output_bmp);
+        
+        let _ = std::fs::remove_file(&input_bmp);
+        let _ = std::fs::remove_file(&output_bmp);
+        
+        match result {
+            Ok(()) => {
+                // Reload the filtered image
+                if let Ok(new_image) = wv_host::load(&output_bmp) {
+                    self.set_image(ctx, new_image);
+                    self.modified = true;
+                    self.status = "8BF filter applied".to_owned();
+                    self.error = None;
+                } else {
+                    self.error = Some("Failed to reload filtered image".to_owned());
+                }
+            }
+            Err(e) => {
+                self.error = Some(format!("8BF filter failed: {e}"));
+            }
+        }
         ctx.request_repaint();
     }
 
@@ -979,6 +1125,8 @@ impl ViewerApp {
             Command::Exit => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
+            Command::Undo => self.undo(ctx),
+            Command::Redo => self.redo(ctx),
             Command::Crop => self.crop_selection(ctx),
             Command::ClearSelection => self.selection = None,
             Command::RotateClockwise => self.transform(ctx, "Rotated 90° clockwise", |img| img.rotate90(true)),
@@ -1092,9 +1240,11 @@ impl ViewerApp {
                 // Edit menu
                 ui.menu_button("Edit", |ui| {
                     if ui.add_enabled(has_image, egui::Button::new("Undo")).clicked() {
+                        self.execute(ctx, Command::Undo);
                         ui.close_menu();
                     }
                     if ui.add_enabled(has_image, egui::Button::new("Redo")).clicked() {
+                        self.execute(ctx, Command::Redo);
                         ui.close_menu();
                     }
                     ui.separator();
@@ -1351,6 +1501,8 @@ impl Default for ViewerApp {
             show_burn: false,
             burn_device: String::new(),
             burn_simulate: false,
+            history: Vec::new(),
+            history_index: 0,
             error: None,
             status: String::new(),
         }

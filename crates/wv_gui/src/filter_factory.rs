@@ -23,11 +23,12 @@ pub enum FilterFactoryStatus {
 static FILTER_FACTORY_STATUS: OnceLock<FilterFactoryStatus> = OnceLock::new();
 
 /// Known paths where Filter Factory DLLs might be installed
-const PLUGIN_DLL_NAMES: &[&str] = &["PLUGIN.dll", "plugin.dll"];
+/// Known DLL names for Filter Factory (public for 8BF filter)
+pub const PLUGIN_DLL_NAMES: &[&str] = &["PLUGIN.dll", "plugin.dll"];
 const MSVCRT10_NAMES: &[&str] = &["MSVCRT10.dll", "msvcrt10.dll"];
 
-/// Search paths for Filter Factory DLLs
-fn search_paths() -> Vec<PathBuf> {
+/// Search paths for Filter Factory DLLs (public for 8BF filter)
+pub fn search_paths() -> Vec<PathBuf> {
     let mut paths = Vec::new();
     
     // Current directory
@@ -77,10 +78,11 @@ fn search_paths() -> Vec<PathBuf> {
     paths
 }
 
+
 /// Check for Filter Factory dependencies
 pub fn check_filter_factory_deps() -> FilterFactoryStatus {
     let paths = search_paths();
-    
+
     let mut plugin_dll_32 = false;
     let mut plugin_dll_64 = false;
     let mut msvcrt10_found = false;
@@ -123,6 +125,7 @@ pub fn check_filter_factory_deps() -> FilterFactoryStatus {
         FilterFactoryStatus::Available
     }
 }
+
 
 /// Get the cached status or compute it
 pub fn filter_factory_status() -> &'static FilterFactoryStatus {
