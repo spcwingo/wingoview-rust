@@ -664,11 +664,13 @@ impl ViewerApp {
             }
             ui.separator();
             if ui
-                .add_enabled(has_image && filter_factory_enabled(), egui::Button::new("Photoshop 8BF Filter..."))
+                .add_enabled(has_image, egui::Button::new("Photoshop 8BF Filter..."))
                 .clicked()
             {
-                if !is_filter_factory_available() {
-                    show_filter_factory_warning(ui);
+                if !crate::filter_factory::is_filter_factory_available() {
+                    if crate::filter_factory::show_filter_factory_warning(ui) {
+                        action = Some(Command::EightBfFilter);
+                    }
                 } else {
                     action = Some(Command::EightBfFilter);
                 }
