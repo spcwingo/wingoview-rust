@@ -164,10 +164,9 @@ impl FilterFactoryDownloadUrls {
     pub const ADOBE_FILTER_FACTORY_SDK: &'static str = "https://developer.adobe.com/photoshop/sdk.html";
     
     /// dllme.com (unofficial, legal gray area - user assumes all responsibility)
-    pub const PLUGIN_DLL_32: &'static str = "https://www.dllme.com/download.php?file=3228&id=caff42dd2e970e18f2ca36dda1de9afa&key=973b4868037484bd37ab2d28d924beb06985e907f7ca1fb497fcd7f8e0bd2e11&iss=1796221002";
-    pub const PLUGIN_DLL_64: &'static str = "https://www.dllme.com/download.php?file=3228&id=caff42dd2e970e18f2ca36dda1de9afa&key=973b4868037484bd37ab2d28d924beb06985e907f7ca1fb497fcd7f8e0bd2e11&iss=1796221002";
-    pub const PSPI_HOST_DLL: &'static str = "https://www.dllme.com/download.php?file=93183&id=60db8e43b709c2eef22713085fac8b09&key=6d346ca4400a2d74742b5e4d0add8466695ce6dbd1fa21cfc9946f2e7f276607&iss=1796220859";
-    pub const MSVCRT10_DLL: &'static str = "https://www.dllme.com/download.php?file=25943&id=319a06344cb5287f0f917add74a6e177&key=a3d31e8ffae67c2feb2a0b23e002b185888582f87c131b1a21a08882e27a153f&iss=1796221107";
+    pub const PLUGIN_DLL: &'static str = "https://www.dllme.com/dll/files/plugin/bf54f71aa463b14baef938f0f01ea25e";
+    pub const PSPI_HOST_DLL: &'static str = "https://www.dllme.com/dll/files/pspihost/60db8e43b709c2eef22713085fac8b09";
+    pub const MSVCRT10_DLL: &'static str = "https://www.dllme.com/dll/files/msvcrt10/319a06344cb5287f0f917add74a6e177";
     
     /// WineHQ for running 32-bit Windows apps on Linux
     pub const WINEHQ: &'static str = "https://www.winehq.org/";
@@ -188,13 +187,14 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
         .show(ui.ctx(), |ui| {
-            ui.set_min_width(500.0);
-            ui.vertical_centered(|ui| {
+            ui.set_min_width(400.0);
+            ui.set_max_width(500.0);
+            ui.vertical(|ui| {
                 ui.add_space(10.0);
                 ui.heading("⚠ Filter Factory Plugins Unavailable");
-                ui.add_space(10.0);
+                ui.add_space(5.0);
                 ui.label(filter_factory_status_message());
-                ui.add_space(15.0);
+                ui.add_space(10.0);
                 
                 ui.separator();
                 ui.add_space(5.0);
@@ -202,7 +202,7 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
                 ui.label("Filter Factory plugins require additional runtime components that are not installed:");
                 ui.add_space(5.0);
                 
-                // List missing components with official download links
+                // List missing components with download links
                 ui.vertical(|ui| {
                     ui.label("Required components:");
                     ui.add_space(5.0);
@@ -210,14 +210,8 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
                     if !is_plugin_dll_32_available() || !is_plugin_dll_64_available() {
                         ui.horizontal(|ui| {
                             ui.label("• PLUGIN.dll (Filter Factory runtime)");
-                            if ui.small_button("ℹ Adobe Filter Factory SDK (official)").clicked() {
-                                open_url(FilterFactoryDownloadUrls::ADOBE_FILTER_FACTORY_SDK);
-                            }
-                            if ui.small_button("⚠ dllme.com 32-bit (unofficial)").clicked() {
-                                open_url(FilterFactoryDownloadUrls::PLUGIN_DLL_32);
-                            }
-                            if ui.small_button("⚠ dllme.com 64-bit (unofficial)").clicked() {
-                                open_url(FilterFactoryDownloadUrls::PLUGIN_DLL_64);
+                            if ui.small_button("⚠ dllme.com (unofficial)").clicked() {
+                                open_url(FilterFactoryDownloadUrls::PLUGIN_DLL);
                             }
                         });
                     }
@@ -225,17 +219,31 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
                     if !is_msvcrt10_available() {
                         ui.horizontal(|ui| {
                             ui.label("• MSVCRT10.dll (Visual C++ 1.0 runtime, 32-bit only)");
-                            if ui.small_button("ℹ Microsoft VC++ Redistributables").clicked() {
-                                open_url(FilterFactoryDownloadUrls::MICROSOFT_VC_REDIST);
-                            }
-                            if ui.small_button("ℹ Legacy VC++ Runtimes").clicked() {
-                                open_url(FilterFactoryDownloadUrls::MICROSOFT_LEGACY_VC);
-                            }
-                            if ui.small_button("⚠ dllme.com MSVCRT10.dll (unofficial)").clicked() {
+                            if ui.small_button("⚠ dllme.com (unofficial)").clicked() {
                                 open_url(FilterFactoryDownloadUrls::MSVCRT10_DLL);
                             }
                         });
                     }
+                });
+                
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(10.0);
+                
+                // Installation instructions
+                ui.vertical(|ui| {
+                    ui.label("📁 Installation Instructions:");
+                    ui.add_space(5.0);
+                    ui.label("1. Download the DLLs using the links above");
+                    ui.label("2. Extract/unzip the downloaded files");
+                    ui.label("3. Place the DLLs in one of these locations:");
+                    ui.label("   • WingoView/Plugins/ (recommended)");
+                    ui.label("   • WingoView/Plugins32/ (for 32-bit DLLs)");
+                    ui.label("   • Same folder as wingoview executable");
+                    ui.label("   • Wine prefix: drive_c/Program Files/WingoView/Plugins/");
+                    ui.label("4. Restart WingoView");
+                    ui.add_space(5.0);
+                    ui.label("On Linux: 8BF filters require Wine to be installed.");
                 });
                 
                 ui.add_space(10.0);
@@ -254,15 +262,11 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
                         open_url(FilterFactoryDownloadUrls::ADOBE_FILTER_FACTORY_SDK);
                     }
                     
-                    if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com PLUGIN.dll 32-bit")).clicked() {
-                        open_url(FilterFactoryDownloadUrls::PLUGIN_DLL_32);
+                    if ui.add_sized([150.0, 30.0], egui::Button::new("⚠ dllme.com PLUGIN.dll")).clicked() {
+                        open_url(FilterFactoryDownloadUrls::PLUGIN_DLL);
                     }
                     
-                    if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com PLUGIN.dll 64-bit")).clicked() {
-                        open_url(FilterFactoryDownloadUrls::PLUGIN_DLL_64);
-                    }
-                    
-                    if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com pspiHost.dll")).clicked() {
+                    if ui.add_sized([150.0, 30.0], egui::Button::new("⚠ dllme.com pspiHost.dll")).clicked() {
                         open_url(FilterFactoryDownloadUrls::PSPI_HOST_DLL);
                     }
                     
@@ -274,26 +278,18 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
                         open_url(FilterFactoryDownloadUrls::MICROSOFT_VC_REDIST);
                     }
                     
-                    if ui.add_sized([120.0, 30.0], egui::Button::new("✗ Cancel")).clicked() {
+                    if ui.add_sized([100.0, 30.0], egui::Button::new("✗ Cancel")).clicked() {
                         // User cancelled - do nothing
                     }
                 });
                 
                 ui.add_space(10.0);
-                ui.small("Note: Filter Factory plugins are legacy 32-bit Adobe plugins from the 1990s.");
-                ui.small("They require legacy runtimes that are no longer distributed by Microsoft/Adobe.");
-                ui.small("Consider using native Rust effects instead (Blur, Sharpen, Sepia, etc.).");
-                ui.add_space(5.0);
                 ui.separator();
                 ui.add_space(5.0);
-                ui.small("⚠ LEGAL WARNING: dllme.com is an unofficial third-party site. Downloading DLLs from");
-                ui.small("third-party sources carries risks (malware, version mismatch, license violations).");
-                ui.small("YOU ASSUME ALL RESPONSIBILITY for any repercussions of downloading/using these files.");
-                ui.small("WingoView developers are not liable for any damages from third-party downloads.");
-                ui.small("Always prefer official sources (Adobe SDK, Microsoft) when possible.");
-                ui.add_space(5.0);
-                ui.small("⚠ NOTE: 8BF filter support on Linux/Unix REQUIRES Wine to be installed.");
-                ui.small("8BF plugins are Windows binaries and cannot run natively on Unix-like systems.");
+                ui.small("⚠ LEGAL WARNING: dllme.com is an unofficial third-party site.");
+                ui.small("Downloading DLLs carries risks (malware, version mismatch, license).");
+                ui.small("YOU ASSUME ALL RESPONSIBILITY. WingoView developers not liable.");
+                ui.small("Prefer official sources (Adobe SDK, Microsoft) when possible.");
             });
         });
     
@@ -320,14 +316,15 @@ pub fn filter_factory_menu_button(ui: &mut egui::Ui, has_image: bool) -> Option<
         .add_enabled(enabled, egui::Button::new("Photoshop 8BF Filter..."))
         .clicked()
     {
-        if !filter_factory_enabled() {
-            // Show warning but don't execute
-            return None;
+        if !is_filter_factory_available() {
+            if show_filter_factory_warning(ui) {
+                action = Some(crate::Command::EightBfFilter);
+            }
+        } else {
+            action = Some(crate::Command::EightBfFilter);
         }
-        // This will be handled by the main command system
-        action = Some(crate::Command::EightBfFilter);
+        ui.close();
     }
-    
     action
 }
 

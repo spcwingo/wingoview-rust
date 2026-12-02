@@ -1605,11 +1605,8 @@ impl ViewerApp {
                                 if ui.small_button("ℹ Adobe Filter Factory SDK (official)").clicked() {
                                     open_url(crate::filter_factory::FilterFactoryDownloadUrls::ADOBE_FILTER_FACTORY_SDK);
                                 }
-                                if ui.small_button("⚠ dllme.com 32-bit (unofficial)").clicked() {
-                                    open_url(crate::filter_factory::FilterFactoryDownloadUrls::PLUGIN_DLL_32);
-                                }
-                                if ui.small_button("⚠ dllme.com 64-bit (unofficial)").clicked() {
-                                    open_url(crate::filter_factory::FilterFactoryDownloadUrls::PLUGIN_DLL_64);
+                                if ui.small_button("⚠ dllme.com (unofficial)").clicked() {
+                                    open_url(crate::filter_factory::FilterFactoryDownloadUrls::PLUGIN_DLL);
                                 }
                             });
                         }
@@ -1646,12 +1643,8 @@ impl ViewerApp {
                             open_url(crate::filter_factory::FilterFactoryDownloadUrls::ADOBE_FILTER_FACTORY_SDK);
                         }
                         
-                        if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com PLUGIN.dll 32-bit")).clicked() {
-                            open_url(crate::filter_factory::FilterFactoryDownloadUrls::PLUGIN_DLL_32);
-                        }
-                        
-                        if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com PLUGIN.dll 64-bit")).clicked() {
-                            open_url(crate::filter_factory::FilterFactoryDownloadUrls::PLUGIN_DLL_64);
+                        if ui.add_sized([150.0, 30.0], egui::Button::new("⚠ dllme.com PLUGIN.dll")).clicked() {
+                            open_url(crate::filter_factory::FilterFactoryDownloadUrls::PLUGIN_DLL);
                         }
                         
                         if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com pspiHost.dll")).clicked() {
