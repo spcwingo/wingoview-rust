@@ -343,7 +343,6 @@ impl ViewerApp {
         operation: impl FnOnce(&Image) -> Image,
     ) {
         self.try_transform(ctx, description, |image| Ok(operation(image)));
-        self.push_history(ctx);
     }
 
     fn try_transform(
@@ -379,8 +378,8 @@ impl ViewerApp {
             self.history.push(image.clone());
             if self.history.len() > 50 {
                 self.history.remove(0);
-                if self.history_index > 0 {
-                    self.history_index -= 1;
+                if self.history_index >= self.history.len() {
+                    self.history_index = self.history.len() - 1;
                 }
             } else {
                 self.history_index = self.history.len() - 1;
