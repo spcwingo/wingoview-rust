@@ -1,4 +1,4 @@
-use crate::filter_factory::{filter_factory_enabled, filter_factory_status, filter_factory_status_message, is_filter_factory_available, show_filter_factory_warning, search_paths, PLUGIN_DLL_NAMES};
+use crate::filter_factory::{filter_factory_enabled, filter_factory_status, filter_factory_status_message, is_filter_factory_available, show_filter_factory_warning, search_paths, PLUGIN_DLL_NAMES, is_plugin_dll_32_available, is_plugin_dll_64_available, is_msvcrt10_available, open_url};
 use crate::GuiOptions;
 use crate::navigation::Navigation;
 use crate::selection::{PixelSelection, ScreenSelection};
@@ -13,12 +13,12 @@ use wv_filmsim;
 use wv_lcms;
 use wv_optipng;
 use wv_paint::TextStyle;
-use wv_scan;
+use wv_scan::{ScanDevice, ScanEnumerationState, ScanDevicesReady};
+use std::sync::mpsc;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-#[allow(dead_code)]
 const IMAGE_EXTENSIONS: &[&str] = &[
     "avif", "bmp", "cin", "dcm", "dicom", "djv", "djvu", "dds", "dpx", "exr", "fits", "flif",
     "gem", "gif", "hdp", "hdr", "ico", "jpeg", "jpg", "jls", "jxr", "wdp", "jxl", "jp2", "j2k",
@@ -193,6 +193,9 @@ pub struct ViewerApp {
     fullscreen: bool,
     fullscreen_exit: bool,
     show_about: bool,
+    show_ocr_result: bool,
+    ocr_result_text: String,
+    show_8bf_warning: bool,
     show_adjustments: bool,
     adjust_brightness: i16,
     adjust_contrast: i16,
@@ -228,8 +231,14 @@ pub struct ViewerApp {
     iptc_keywords: String,
     show_print: bool,
     print_destination: String,
+    print_printers: Option<Vec<String>>,
+    print_enumeration_state: ScanEnumerationState,
+    print_enumeration_rx: Option<mpsc::Receiver<ScanEnumerationState>>,
     show_scan: bool,
     scan_destination: String,
+    scan_devices: Option<Vec<wv_scan::ScanDevice>>,
+    scan_enumeration_state: ScanEnumerationState,
+    scan_enumeration_rx: Option<mpsc::Receiver<ScanEnumerationState>>,
     show_burn: bool,
     burn_device: String,
     burn_simulate: bool,
@@ -668,9 +677,7 @@ impl ViewerApp {
                 .clicked()
             {
                 if !crate::filter_factory::is_filter_factory_available() {
-                    if crate::filter_factory::show_filter_factory_warning(ui) {
-                        action = Some(Command::EightBfFilter);
-                    }
+                    self.show_8bf_warning = true;
                 } else {
                     action = Some(Command::EightBfFilter);
                 }
@@ -741,47 +748,54 @@ impl ViewerApp {
         }
         egui::TopBottomPanel::bottom("paint_toolbar")
             .resizable(false)
+            .min_height(80.0)
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Tool:");
-                    egui::ComboBox::from_id_salt("paint_tool")
-                        .selected_text(self.paint_tool.label())
-                        .show_ui(ui, |ui| {
-                            for tool in [
-                                PaintTool::Brush,
-                                PaintTool::Line,
-                                PaintTool::Eraser,
-                                PaintTool::Rectangle,
-                                PaintTool::Ellipse,
-                                PaintTool::FloodFill,
-                                PaintTool::ColorPicker,
-                                PaintTool::Text,
-                            ] {
-                                ui.selectable_value(
-                                    &mut self.paint_tool,
-                                    tool,
-                                    tool.label(),
-                                );
-                            }
-                        });
-                    ui.separator();
-                    ui.label("Size:");
-                    ui.add(egui::Slider::new(&mut self.paint_size, 1..=100));
-                    ui.separator();
-                    ui.label("Color:");
-                    let mut color32 = egui::Color32::from_rgba_unmultiplied(self.paint_color[0], self.paint_color[1], self.paint_color[2], self.paint_color[3]);
-                    if ui.color_edit_button_srgba(&mut color32).changed() {
-                        self.paint_color = [color32.r(), color32.g(), color32.b(), color32.a()];
-                    }
-                    ui.separator();
-                    if ui.button("Clear Selection").clicked() {
-                        self.selection = None;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        self.paint_mode = false;
-                        self.paint_start = None;
-                        self.paint_last = None;
-                    }
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Tool:");
+                        egui::ComboBox::from_id_salt("paint_tool")
+                            .selected_text(self.paint_tool.label())
+                            .show_ui(ui, |ui| {
+                                for tool in [
+                                    PaintTool::Brush,
+                                    PaintTool::Line,
+                                    PaintTool::Eraser,
+                                    PaintTool::Rectangle,
+                                    PaintTool::Ellipse,
+                                    PaintTool::FloodFill,
+                                    PaintTool::ColorPicker,
+                                    PaintTool::Text,
+                                ] {
+                                    ui.selectable_value(
+                                        &mut self.paint_tool,
+                                        tool,
+                                        tool.label(),
+                                    );
+                                }
+                            });
+                        ui.separator();
+                        ui.label("Size:");
+                        ui.add(egui::Slider::new(&mut self.paint_size, 1..=100));
+                        ui.separator();
+                        ui.label("Color:");
+                        let mut color32 = egui::Color32::from_rgba_unmultiplied(self.paint_color[0], self.paint_color[1], self.paint_color[2], self.paint_color[3]);
+                        if ui.color_edit_button_srgba(&mut color32).changed() {
+                            self.paint_color = [color32.r(), color32.g(), color32.b(), color32.a()];
+                        }
+                        ui.separator();
+                        if ui.button("Clear Selection").clicked() {
+                            self.selection = None;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            self.paint_mode = false;
+                            self.paint_start = None;
+                            self.paint_last = None;
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Tolerance:");
+                        ui.add(egui::Slider::new(&mut self.paint_tolerance, 1..=255));
+                    });
                 });
             });
     }
@@ -858,8 +872,54 @@ impl ViewerApp {
         (0, 0)
     }
     
-    fn apply_paint_stroke(&mut self, ctx: &Context, start: (i32, i32), end: (i32, i32)) {
-        // TODO: Implement actual paint stroke
+    fn apply_paint_stroke(&mut self, _ctx: &Context, start: (i32, i32), end: (i32, i32)) {
+        if let Some(image) = &mut self.image {
+            let brush = wv_paint::Brush {
+                color: self.paint_color,
+                size: self.paint_size,
+            };
+            
+            match self.paint_tool {
+                PaintTool::Brush | PaintTool::Line => {
+                    let _ = wv_paint::draw_line(image, start, end, brush);
+                }
+                PaintTool::Eraser => {
+                    let _ = wv_paint::erase_line(image, start, end, self.paint_size);
+                }
+                PaintTool::Rectangle => {
+                    let width = (end.0 - start.0).abs() as u32;
+                    let height = (end.1 - start.1).abs() as u32;
+                    let x = start.0.min(end.0);
+                    let y = start.1.min(end.1);
+                    let _ = wv_paint::draw_rectangle(image, x, y, width, height, brush);
+                }
+                PaintTool::Ellipse => {
+                    let center = ((start.0 + end.0) / 2, (start.1 + end.1) / 2);
+                    let radii = ((end.0 - start.0).abs() as u32 / 2, (end.1 - start.1).abs() as u32 / 2);
+                    let _ = wv_paint::draw_ellipse(image, center, radii, brush);
+                }
+                PaintTool::FloodFill => {
+                    let _ = wv_paint::flood_fill(image, start, self.paint_color, self.paint_tolerance);
+                }
+                PaintTool::ColorPicker => {
+                    if let Ok(color) = wv_paint::pick_color(image, start) {
+                        self.paint_color = color;
+                    }
+                }
+                PaintTool::Text => {
+                    // Text tool handled separately
+                }
+            }
+            
+            // Update texture
+            if let Some(texture) = self.texture.as_mut() {
+                let color = egui::ColorImage::from_rgba_unmultiplied(
+                    [image.width() as usize, image.height() as usize],
+                    image.as_rgba(),
+                );
+                texture.set(color, egui::TextureOptions::default());
+            }
+        }
     }
     
     fn show_thumbnails(&mut self, _ctx: &Context) {
@@ -987,15 +1047,90 @@ impl ViewerApp {
         if !self.show_scan {
             return;
         }
-        // Get available SANE devices
-        let devices = match wv_scan::list_devices() {
-            Ok(d) => d,
-            Err(e) => {
-                self.error = Some(format!("Failed to enumerate scanners: {e}"));
-                self.show_scan = false;
-                return;
+        
+        // Initialize scan devices if not already done
+        if self.scan_devices.is_none() && self.scan_enumeration_rx.is_none() {
+            self.scan_devices = Some(Vec::new());
+            self.scan_enumeration_state = ScanEnumerationState::Loading;
+            // Start background enumeration with mpsc channel
+            let (tx, rx) = mpsc::channel();
+            self.scan_enumeration_rx = Some(rx);
+            std::thread::spawn(move || {
+                let devices = wv_scan::list_devices();
+                let state = match devices {
+                    Ok(devices) => ScanEnumerationState::Ready(devices),
+                    Err(e) => ScanEnumerationState::Error(e.to_string()),
+                };
+                let _ = tx.send(state);
+            });
+        }
+        
+        // Check for results from background thread
+        if let Some(rx) = &self.scan_enumeration_rx {
+            if let Ok(state) = rx.try_recv() {
+                self.scan_enumeration_state = state;
+                self.scan_enumeration_rx = None;
             }
-        };
+        }
+        
+        // Handle scan enumeration state
+        let state = std::mem::take(&mut self.scan_enumeration_state);
+        match state {
+            ScanEnumerationState::Loading => {
+                self.scan_enumeration_state = ScanEnumerationState::Loading;
+                egui::Window::new("Scan")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.label("Scanning for devices...");
+                        ui.add(egui::Spinner::new());
+                    });
+                ctx.request_repaint();
+            }
+            ScanEnumerationState::Ready(devices) => {
+                self.scan_devices = Some(devices.clone());
+                self.scan_enumeration_state = ScanEnumerationState::Ready(devices);
+                self.show_scan_dialog_content(ctx);
+            }
+            ScanEnumerationState::Error(e) => {
+                self.scan_enumeration_state = ScanEnumerationState::Error(e.clone());
+                egui::Window::new("Scan")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.label(format!("Failed to enumerate scanners: {e}"));
+                        if ui.button("Retry").clicked() {
+                            self.scan_enumeration_state = ScanEnumerationState::Idle;
+                            self.scan_devices = None;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            self.show_scan = false;
+                        }
+                    });
+            }
+            ScanEnumerationState::Idle => {
+                if self.scan_devices.is_none() {
+                    self.scan_enumeration_state = ScanEnumerationState::Loading;
+                    let (tx, rx) = mpsc::channel();
+                    self.scan_enumeration_rx = Some(rx);
+                    std::thread::spawn(move || {
+                        let devices = wv_scan::list_devices();
+                        let state = match devices {
+                            Ok(devices) => ScanEnumerationState::Ready(devices),
+                            Err(e) => ScanEnumerationState::Error(e.to_string()),
+                        };
+                        let _ = tx.send(state);
+                    });
+                } else {
+                    self.scan_enumeration_state = ScanEnumerationState::Idle;
+                    self.show_scan_dialog_content(ctx);
+                }
+            }
+        }
+    }
+    
+    fn show_scan_dialog_content(&mut self, ctx: &Context) {
+        let devices = self.scan_devices.as_ref().unwrap();
         
         egui::Window::new("Scan")
             .collapsible(false)
@@ -1009,7 +1144,7 @@ impl ViewerApp {
                         egui::ComboBox::from_id_salt("scan_device")
                             .selected_text(&self.scan_destination)
                             .show_ui(ui, |ui| {
-                                for device in &devices {
+                                for device in devices {
                                     ui.selectable_value(
                                         &mut self.scan_destination,
                                         device.description.clone(),
@@ -1036,17 +1171,121 @@ impl ViewerApp {
         if !self.show_print {
             return;
         }
+        
+        // Initialize printer enumeration if not already done
+        if self.print_printers.is_none() && self.print_enumeration_rx.is_none() {
+            self.print_printers = Some(Vec::new());
+            self.print_enumeration_state = ScanEnumerationState::Loading;
+            // Start background enumeration with mpsc channel
+            let (tx, rx) = mpsc::channel();
+            self.print_enumeration_rx = Some(rx);
+            std::thread::spawn(move || {
+                let printers = Self::list_cups_printers();
+                let state = match printers {
+                    Ok(printers) => ScanEnumerationState::Ready(
+                        printers.into_iter().map(|p| wv_scan::ScanDevice { id: p.clone(), description: p }).collect()
+                    ),
+                    Err(e) => ScanEnumerationState::Error(e.to_string()),
+                };
+                let _ = tx.send(state);
+            });
+        }
+        
+        // Check for results from background thread
+        if let Some(rx) = &self.print_enumeration_rx {
+            if let Ok(state) = rx.try_recv() {
+                self.print_enumeration_state = state;
+                self.print_enumeration_rx = None;
+            }
+        }
+        
+        // Handle print enumeration state
+        let state = std::mem::take(&mut self.print_enumeration_state);
+        match state {
+            ScanEnumerationState::Loading => {
+                self.print_enumeration_state = ScanEnumerationState::Loading;
+                egui::Window::new("Print")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.label("Enumerating CUPS printers...");
+                        ui.add(egui::Spinner::new());
+                    });
+                ctx.request_repaint();
+            }
+            ScanEnumerationState::Ready(devices) => {
+                self.print_printers = Some(devices.iter().map(|d| d.description.clone()).collect());
+                self.print_enumeration_state = ScanEnumerationState::Ready(devices);
+                self.show_print_dialog_content(ctx);
+            }
+            ScanEnumerationState::Error(e) => {
+                self.print_enumeration_state = ScanEnumerationState::Error(e.clone());
+                egui::Window::new("Print")
+                    .collapsible(false)
+                    .resizable(false)
+                    .show(ctx, |ui| {
+                        ui.label(format!("Failed to enumerate printers: {e}"));
+                        if ui.button("Retry").clicked() {
+                            self.print_enumeration_state = ScanEnumerationState::Idle;
+                            self.print_printers = None;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            self.show_print = false;
+                        }
+                    });
+            }
+            ScanEnumerationState::Idle => {
+                if self.print_printers.is_none() {
+                    self.print_enumeration_state = ScanEnumerationState::Loading;
+                    let (tx, rx) = mpsc::channel();
+                    self.print_enumeration_rx = Some(rx);
+                    std::thread::spawn(move || {
+                        let printers = Self::list_cups_printers();
+                        let state = match printers {
+                            Ok(printers) => ScanEnumerationState::Ready(
+                                printers.into_iter().map(|p| wv_scan::ScanDevice { id: p.clone(), description: p }).collect()
+                            ),
+                            Err(e) => ScanEnumerationState::Error(e.to_string()),
+                        };
+                        let _ = tx.send(state);
+                    });
+                } else {
+                    self.print_enumeration_state = ScanEnumerationState::Idle;
+                    self.show_print_dialog_content(ctx);
+                }
+            }
+        }
+    }
+    
+    fn show_print_dialog_content(&mut self, ctx: &Context) {
+        let printers = self.print_printers.as_ref().unwrap();
+        let default_printer = Self::get_default_cups_printer().unwrap_or_default();
+        
         egui::Window::new("Print")
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label("Printer (CUPS):");
-                    ui.text_edit_singleline(&mut self.print_destination);
+                    if printers.is_empty() {
+                        ui.label("(no printers found)");
+                    } else {
+                        egui::ComboBox::from_id_salt("print_printer")
+                            .selected_text(if self.print_destination.is_empty() { &default_printer } else { &self.print_destination })
+                            .show_ui(ui, |ui| {
+                                for printer in printers {
+                                    ui.selectable_value(
+                                        &mut self.print_destination,
+                                        printer.clone(),
+                                        printer,
+                                    );
+                                }
+                            });
+                    }
                 });
                 ui.horizontal(|ui| {
                     if ui.button("Print").clicked() {
-                        // TODO: Implement actual printing
+                        // TODO: Implement actual printing via wv_print::print_image
                         self.status = "Print not yet implemented".to_owned();
                         self.show_print = false;
                     }
@@ -1056,32 +1295,270 @@ impl ViewerApp {
                 });
             });
     }
-
-
-
-
-
-    fn show_email_dialog(&mut self, _ctx: &Context) {
-        // Email dialog implementation
+    
+    /// List CUPS printers using lpstat -p
+    fn list_cups_printers() -> Result<Vec<String>, String> {
+        let output = std::process::Command::new("lpstat")
+            .arg("-p")
+            .output()
+            .map_err(|e| format!("Failed to run lpstat: {e}"))?;
+        
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("lpstat failed: {stderr}"));
+        }
+        
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let printers = stdout
+            .lines()
+            .filter_map(|line| {
+                // lpstat -p output format: "printer NAME is idle.  enabled since DATE"
+                if line.starts_with("printer ") {
+                    let parts: Vec<&str> = line.split_whitespace().collect();
+                    if parts.len() >= 2 {
+                        Some(parts[1].to_string())
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            })
+            .collect();
+        Ok(printers)
+    }
+    
+    /// Get default CUPS printer using lpstat -d
+    fn get_default_cups_printer() -> Result<String, String> {
+        let output = std::process::Command::new("lpstat")
+            .arg("-d")
+            .output()
+            .map_err(|e| format!("Failed to run lpstat -d: {e}"))?;
+        
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("lpstat -d failed: {stderr}"));
+        }
+        
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        // lpstat -d output format: "system default destination: PRINTER_NAME"
+        if let Some(line) = stdout.lines().next() {
+            if let Some(colon_pos) = line.rfind(':') {
+                let printer = line[colon_pos + 1..].trim();
+                return Ok(printer.to_string());
+            }
+        }
+        Err("No default printer found".to_string())
     }
 
-    fn show_ftp_dialog(&mut self, _ctx: &Context) {
-        // FTP dialog implementation
+
+
+    fn show_email_dialog(&mut self, ctx: &Context) {
+        if !self.show_email {
+            return;
+        }
+        let mut open = self.show_email;
+        let mut send = false;
+        let mut cancel = false;
+        egui::Window::new("Email Image")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("SMTP Server:");
+                    ui.add(egui::TextEdit::singleline(&mut self.email_server).desired_width(240.0));
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Username:");
+                    ui.add(egui::TextEdit::singleline(&mut self.email_username).desired_width(240.0));
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Password:");
+                    ui.add(egui::TextEdit::singleline(&mut self.email_password).password(true).desired_width(240.0));
+                });
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.email_tls, "Use TLS");
+                });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label("From:");
+                    ui.add(egui::TextEdit::singleline(&mut self.email_from).desired_width(360.0));
+                });
+                ui.horizontal(|ui| {
+                    ui.label("To:");
+                    ui.add(egui::TextEdit::singleline(&mut self.email_to).desired_width(360.0));
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Subject:");
+                    ui.add(egui::TextEdit::singleline(&mut self.email_subject).desired_width(360.0));
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Send").clicked() {
+                        send = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        self.show_email = open && !cancel;
+        if !send {
+            return;
+        }
+        self.show_email = false;
+        let Some(path) = self.loaded_path.as_ref() else {
+            self.error = Some("No image loaded to email".into());
+            self.status = "Cannot email: no image loaded".to_owned();
+            return;
+        };
+        let options = wv_email::EmailOptions {
+            server: self.email_server.clone(),
+            from: self.email_from.clone(),
+            to: self.email_to.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect(),
+            subject: self.email_subject.clone(),
+            username: self.email_username.clone(),
+            password: self.email_password.clone(),
+            require_tls: self.email_tls,
+            timeout: std::time::Duration::from_secs(60),
+        };
+        match wv_email::send(&options, path) {
+            Ok(()) => self.status = "Image emailed successfully".to_owned(),
+            Err(e) => {
+                self.error = Some(e.to_string());
+                self.status = "Email send failed".to_owned();
+            }
+        }
     }
 
-    fn show_ocr(&mut self, _ctx: &Context) {
-        // OCR implementation
+    fn show_ftp_dialog(&mut self, ctx: &Context) {
+        if self.ftp_dialog.is_none() {
+            return;
+        }
+        let mut open = true;
+        let mut execute = false;
+        let mut cancel = false;
+        egui::Window::new(format!("FTP {}", self.ftp_dialog.as_ref().unwrap().label()))
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Server URL:");
+                    ui.add(egui::TextEdit::singleline(&mut self.ftp_url).desired_width(400.0));
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Username:");
+                    ui.add(egui::TextEdit::singleline(&mut self.ftp_username).desired_width(240.0));
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Password:");
+                    ui.add(egui::TextEdit::singleline(&mut self.ftp_password).password(true).desired_width(240.0));
+                });
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.ftp_tls, "Use FTPS (explicit TLS)");
+                });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button("Execute").clicked() {
+                        execute = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        if !open || cancel {
+            self.ftp_dialog = None;
+            return;
+        }
+        if !execute {
+            return;
+        }
+        self.ftp_dialog = None;
+        let Some(path) = self.loaded_path.as_ref() else {
+            self.error = Some("No image loaded for FTP".into());
+            self.status = "Cannot FTP: no image loaded".to_owned();
+            return;
+        };
+        let options = wv_ftp::FtpOptions {
+            username: self.ftp_username.clone(),
+            password: self.ftp_password.clone(),
+            require_tls: self.ftp_tls,
+            timeout: std::time::Duration::from_secs(60),
+        };
+        let result = match self.ftp_dialog.as_ref().unwrap() {
+            FtpOperation::Upload => wv_ftp::upload(&self.ftp_url, path, &options),
+            FtpOperation::Download => {
+                // For download, we need a destination path
+                wv_ftp::download(&self.ftp_url, path, &options)
+            }
+        };
+        match result {
+            Ok(()) => self.status = format!("FTP {} successful", self.ftp_dialog.as_ref().unwrap().label().to_lowercase()),
+            Err(e) => {
+                self.error = Some(e.to_string());
+                self.status = format!("FTP {} failed", self.ftp_dialog.as_ref().unwrap().label().to_lowercase());
+            }
+        }
+    }
+
+    fn run_ocr(&mut self) {
+        let Some(path) = self.loaded_path.as_ref() else {
+            self.error = Some("No image loaded for OCR".into());
+            self.status = "Cannot OCR: no image loaded".to_owned();
+            return;
+        };
+        let language = "eng"; // TODO: make configurable
+        match wv_ocr::recognize(path, language) {
+            Ok(text) => {
+                if text.trim().is_empty() {
+                    self.status = "OCR: no text found".to_owned();
+                } else {
+                    self.ocr_result_text = text;
+                    self.show_ocr_result = true;
+                    self.status = "OCR completed".to_owned();
+                }
+            }
+            Err(e) => {
+                self.error = Some(e.to_string());
+                self.status = "OCR failed".to_owned();
+            }
+        }
+    }
+    
+    fn show_ocr_result_dialog(&mut self, ctx: &Context) {
+        if !self.show_ocr_result {
+            return;
+        }
+        egui::Window::new("OCR Result")
+            .collapsible(false)
+            .resizable(true)
+            .show(ctx, |ui| {
+                ui.set_min_width(500.0);
+                ui.set_min_height(400.0);
+                ui.add(egui::TextEdit::multiline(&mut self.ocr_result_text)
+                    .desired_rows(20)
+                    .desired_width(500.0)
+                    .interactive(false));
+                ui.horizontal(|ui| {
+                    if ui.button("Copy to Clipboard").clicked() {
+                        ui.output_mut(|o| o.copied_text = self.ocr_result_text.clone());
+                    }
+                    if ui.button("Close").clicked() {
+                        self.show_ocr_result = false;
+                    }
+                });
+            });
     }
 
     fn show_about(&mut self, ctx: &Context) {
         if !self.show_about {
             return;
         }
-        let mut open = self.show_about;
         egui::Window::new("About WingoView")
             .collapsible(false)
             .resizable(false)
-            .open(&mut open)
             .show(ctx, |ui| {
                 ui.label("WingoView");
                 ui.label("A fast image viewer written in Rust.");
@@ -1092,6 +1569,130 @@ impl ViewerApp {
             });
     }
 
+    fn show_8bf_warning_dialog(&mut self, ctx: &Context) {
+        if !self.show_8bf_warning {
+            return;
+        }
+        let mut continue_anyway = false;
+        let mut window_open = true;
+        egui::Window::new("⚠ Filter Factory Unavailable")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                ui.set_min_width(500.0);
+                ui.vertical_centered(|ui| {
+                    ui.add_space(10.0);
+                    ui.heading("⚠ Filter Factory Plugins Unavailable");
+                    ui.add_space(10.0);
+                    ui.label(crate::filter_factory::filter_factory_status_message());
+                    ui.add_space(15.0);
+                    
+                    ui.separator();
+                    ui.add_space(5.0);
+                    
+                    ui.label("Filter Factory plugins require additional runtime components that are not installed:");
+                    ui.add_space(5.0);
+                    
+                    // List missing components with official download links
+                    ui.vertical(|ui| {
+                        ui.label("Required components:");
+                        ui.add_space(5.0);
+                        
+                        if !crate::filter_factory::is_plugin_dll_32_available() || !crate::filter_factory::is_plugin_dll_64_available() {
+                            ui.horizontal(|ui| {
+                                ui.label("• PLUGIN.dll (Filter Factory runtime)");
+                                if ui.small_button("ℹ Adobe Filter Factory SDK (official)").clicked() {
+                                    open_url(crate::filter_factory::FilterFactoryDownloadUrls::ADOBE_FILTER_FACTORY_SDK);
+                                }
+                                if ui.small_button("⚠ dllme.com 32-bit (unofficial)").clicked() {
+                                    open_url(crate::filter_factory::FilterFactoryDownloadUrls::PLUGIN_DLL_32);
+                                }
+                                if ui.small_button("⚠ dllme.com 64-bit (unofficial)").clicked() {
+                                    open_url(crate::filter_factory::FilterFactoryDownloadUrls::PLUGIN_DLL_64);
+                                }
+                            });
+                        }
+                        
+                        if !crate::filter_factory::is_msvcrt10_available() {
+                            ui.horizontal(|ui| {
+                                ui.label("• MSVCRT10.dll (Visual C++ 1.0 runtime, 32-bit only)");
+                                if ui.small_button("ℹ Microsoft VC++ Redistributables").clicked() {
+                                    open_url(crate::filter_factory::FilterFactoryDownloadUrls::MICROSOFT_VC_REDIST);
+                                }
+                                if ui.small_button("ℹ Legacy VC++ Runtimes").clicked() {
+                                    open_url(crate::filter_factory::FilterFactoryDownloadUrls::MICROSOFT_LEGACY_VC);
+                                }
+                                if ui.small_button("⚠ dllme.com MSVCRT10.dll (unofficial)").clicked() {
+                                    open_url(crate::filter_factory::FilterFactoryDownloadUrls::MSVCRT10_DLL);
+                                }
+                            });
+                        }
+                    });
+                    
+                    ui.add_space(10.0);
+                    ui.separator();
+                    ui.add_space(10.0);
+                    
+                    ui.label("Options:");
+                    ui.add_space(5.0);
+                    
+                    ui.horizontal(|ui| {
+                        if ui.add_sized([120.0, 30.0], egui::Button::new("✓ Continue Anyway")).clicked() {
+                            continue_anyway = true;
+                        }
+                        
+                        if ui.add_sized([150.0, 30.0], egui::Button::new("🔗 Adobe SDK (official)")).clicked() {
+                            open_url(crate::filter_factory::FilterFactoryDownloadUrls::ADOBE_FILTER_FACTORY_SDK);
+                        }
+                        
+                        if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com PLUGIN.dll 32-bit")).clicked() {
+                            open_url(crate::filter_factory::FilterFactoryDownloadUrls::PLUGIN_DLL_32);
+                        }
+                        
+                        if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com PLUGIN.dll 64-bit")).clicked() {
+                            open_url(crate::filter_factory::FilterFactoryDownloadUrls::PLUGIN_DLL_64);
+                        }
+                        
+                        if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com pspiHost.dll")).clicked() {
+                            open_url(crate::filter_factory::FilterFactoryDownloadUrls::PSPI_HOST_DLL);
+                        }
+                        
+                        if ui.add_sized([150.0, 30.0], egui::Button::new("⚠ dllme.com MSVCRT10.dll")).clicked() {
+                            open_url(crate::filter_factory::FilterFactoryDownloadUrls::MSVCRT10_DLL);
+                        }
+                        
+                        if ui.add_sized([120.0, 30.0], egui::Button::new("🔗 Microsoft VC++")).clicked() {
+                            open_url(crate::filter_factory::FilterFactoryDownloadUrls::MICROSOFT_VC_REDIST);
+                        }
+                        
+                        if ui.add_sized([120.0, 30.0], egui::Button::new("✗ Cancel")).clicked() {
+                            window_open = false;
+                        }
+                    });
+                    
+                    ui.add_space(10.0);
+                    ui.small("Note: Filter Factory plugins are legacy 32-bit Adobe plugins from the 1990s.");
+                    ui.small("They require legacy runtimes that are no longer distributed by Microsoft/Adobe.");
+                    ui.small("Consider using native Rust effects instead (Blur, Sharpen, Sepia, etc.).");
+                    ui.add_space(5.0);
+                    ui.separator();
+                    ui.add_space(5.0);
+                    ui.small("⚠ LEGAL WARNING: dllme.com is an unofficial third-party site. Downloading DLLs from");
+                    ui.small("third-party sources carries risks (malware, version mismatch, license violations).");
+                    ui.small("YOU ASSUME ALL RESPONSIBILITY for any repercussions of downloading/using these files.");
+                    ui.small("WingoView developers are not liable for any damages from third-party downloads.");
+                    ui.small("Always prefer official sources (Adobe SDK, Microsoft) when possible.");
+                    ui.add_space(5.0);
+                    ui.small("⚠ NOTE: 8BF filter support on Linux/Unix REQUIRES Wine to be installed.");
+                    ui.small("8BF plugins are Windows binaries and cannot run natively on Unix-like systems.");
+                });
+            });
+        if continue_anyway {
+            self.execute(ctx, Command::EightBfFilter);
+        }
+        self.show_8bf_warning = window_open;
+    }
     fn show_error(&mut self, ctx: &Context) {
         if let Some(error) = self.error.clone() {
             egui::Window::new("Error")
@@ -1457,7 +2058,7 @@ impl ViewerApp {
             }
             Command::ToggleAnimation => self.toggle_animation(),
             Command::About => self.show_about = true,
-            Command::Ocr => { /* OCR */ }
+            Command::Ocr => self.run_ocr(),
             Command::TogglePaint => {
                 self.paint_mode = !self.paint_mode;
                 self.paint_start = None;
@@ -1471,8 +2072,8 @@ impl ViewerApp {
             }
             Command::ApplyFilmLut => self.apply_film_lut(ctx),
             Command::ApplyIcc => self.apply_icc_profile(ctx),
-            Command::PlayVideo => { /* Video */ }
-            Command::ExportVideo => { /* Export video */ }
+            Command::PlayVideo => {}
+            Command::ExportVideo => {}
             Command::FtpUpload => self.ftp_dialog = Some(FtpOperation::Upload),
             Command::FtpDownload => self.ftp_dialog = Some(FtpOperation::Download),
             Command::EmailImage => self.show_email = true,
@@ -1626,9 +2227,7 @@ impl ViewerApp {
                     self.show_swap_colors_menu(ui, has_image);
                     if ui.add_enabled(has_image, egui::Button::new("Photoshop 8BF Filter...")).clicked() {
                         if !crate::filter_factory::is_filter_factory_available() {
-                            if crate::filter_factory::show_filter_factory_warning(ui) {
-                                self.execute(ctx, Command::EightBfFilter);
-                            }
+                            self.show_8bf_warning = true;
                         } else {
                             self.execute(ctx, Command::EightBfFilter);
                         }
@@ -1710,9 +2309,11 @@ impl ViewerApp {
         self.show_iptc_dialog(ctx);
         self.show_email_dialog(ctx);
         self.show_ftp_dialog(ctx);
-        self.show_ocr(ctx);
+        // OCR is now handled as a one-shot action in execute()
         self.show_about(ctx);
         self.show_paint_toolbar(ctx);
+        self.show_ocr_result_dialog(ctx);
+        self.show_8bf_warning_dialog(ctx);
     }
 }
 
@@ -1742,6 +2343,9 @@ impl Default for ViewerApp {
             fullscreen: false,
             fullscreen_exit: false,
             show_about: false,
+            show_ocr_result: false,
+            ocr_result_text: String::new(),
+            show_8bf_warning: false,
             show_adjustments: false,
             adjust_brightness: 0,
             adjust_contrast: 0,
@@ -1777,8 +2381,14 @@ impl Default for ViewerApp {
             iptc_keywords: String::new(),
             show_print: false,
             print_destination: String::new(),
+            print_printers: None,
+            print_enumeration_state: ScanEnumerationState::default(),
+            print_enumeration_rx: None,
             show_scan: false,
             scan_destination: String::new(),
+            scan_devices: None,
+            scan_enumeration_state: ScanEnumerationState::default(),
+            scan_enumeration_rx: None,
             show_burn: false,
             burn_device: String::new(),
             burn_simulate: false,

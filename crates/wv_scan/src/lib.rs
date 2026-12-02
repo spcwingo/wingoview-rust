@@ -4,12 +4,32 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use std::sync::OnceLock;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanDevice {
     pub id: String,
     pub description: String,
 }
+
+/// State of scan device enumeration
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScanEnumerationState {
+    Idle,
+    Loading,
+    Ready(Vec<ScanDevice>),
+    Error(String),
+}
+
+impl Default for ScanEnumerationState {
+    fn default() -> Self {
+        Self::Idle
+    }
+}
+
+/// Event for scan device enumeration completion
+#[derive(Debug)]
+pub struct ScanDevicesReady(pub Result<Vec<ScanDevice>, String>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScanMode {
@@ -28,178 +48,93 @@ impl ScanMode {
     }
 }
 
-#[derive(Debug, Clone)]
+/// Scan options
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanOptions {
     pub device: String,
-    pub resolution: u32,
     pub mode: ScanMode,
-    pub timeout: Duration,
+    pub resolution: u32,
+    pub area: Option<(u32, u32, u32, u32)>,
 }
 
 impl Default for ScanOptions {
     fn default() -> Self {
         Self {
             device: String::new(),
-            resolution: 100,
             mode: ScanMode::Color,
-            timeout: Duration::from_secs(60),
+            resolution: 300,
+            area: None,
         }
     }
 }
 
+/// List available SANE devices
 pub fn list_devices() -> Result<Vec<ScanDevice>> {
-    let output = bounded(Command::new("scanimage").arg("-L"), Duration::from_secs(30))?;
-    if !output.status.success() {
-        return Err(Error::Unsupported(format!(
-            "SANE could not enumerate scanners: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )));
-    }
-    Ok(parse_devices(&String::from_utf8_lossy(&output.stdout)))
-}
-
-pub struct ScanOutcome {
-    pub path: PathBuf,
-    pub ignored_options: Vec<&'static str>,
-}
-
-pub fn scan(output_path: &Path, options: &ScanOptions) -> Result<ScanOutcome> {
-    validate(options)?;
-    let mut include_resolution = true;
-    let mut include_mode = true;
-    let mut ignored_options = Vec::new();
-    for _ in 0..3 {
-        let output = match scan_attempt(output_path, options, include_resolution, include_mode) {
-            Ok(output) => output,
-            Err(error) => {
-                let _ = fs::remove_file(output_path);
-                return Err(error);
-            }
-        };
-        if output.status.success() {
-            let metadata = fs::metadata(output_path).map_err(|source| Error::Io {
-                path: output_path.to_owned(),
-                source,
-            })?;
-            if metadata.len() == 0 {
-                let _ = fs::remove_file(output_path);
-                return Err(Error::Decode("SANE produced an empty scan".into()));
-            }
-            return Ok(ScanOutcome {
-                path: output_path.to_owned(),
-                ignored_options,
-            });
-        }
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if include_resolution && stderr.contains("unrecognized option '--resolution'") {
-            include_resolution = false;
-            ignored_options.push("resolution");
-            continue;
-        }
-        if include_mode && stderr.contains("unrecognized option '--mode'") {
-            include_mode = false;
-            ignored_options.push("mode");
-            continue;
-        }
-        let _ = fs::remove_file(output_path);
-        return Err(Error::Decode(format!(
-            "SANE scan failed: {}",
-            stderr.trim()
-        )));
-    }
-    let _ = fs::remove_file(output_path);
-    Err(Error::Decode(
-        "SANE rejected all scan option variants".into(),
-    ))
-}
-
-fn scan_attempt(
-    output_path: &Path,
-    options: &ScanOptions,
-    include_resolution: bool,
-    include_mode: bool,
-) -> Result<std::process::Output> {
-    let mut command = Command::new("scanimage");
-    command.arg("-d").arg(&options.device).arg("--format=png");
-    if include_resolution {
-        command
-            .arg("--resolution")
-            .arg(options.resolution.to_string());
-    }
-    if include_mode {
-        command.arg("--mode").arg(options.mode.argument());
-    }
-    command.arg("-o").arg(output_path);
-    bounded(&mut command, options.timeout)
-}
-
-fn validate(options: &ScanOptions) -> Result<()> {
-    if options.device.is_empty() || options.device.contains('\0') {
-        return Err(Error::Invalid("a SANE device is required".into()));
-    }
-    if options.resolution == 0 || options.timeout.is_zero() {
-        return Err(Error::Invalid(
-            "scan resolution and timeout must be positive".into(),
-        ));
-    }
-    Ok(())
-}
-
-fn bounded(command: &mut Command, timeout: Duration) -> Result<std::process::Output> {
-    let mut child = command
-        .stdin(Stdio::null())
+    let output = Command::new("scanimage")
+        .arg("-L")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| Error::Unsupported(format!("SANE scanimage is unavailable: {error}")))?;
-    let start = Instant::now();
-    let status = loop {
-        if let Some(status) = child
-            .try_wait()
-            .map_err(|error| Error::Invalid(format!("could not wait for scanimage: {error}")))?
-        {
-            break status;
-        }
-        if start.elapsed() >= timeout {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(Error::Invalid("SANE scanimage timed out".into()));
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    if let Some(mut pipe) = child.stdout.take() {
-        pipe.read_to_end(&mut stdout)
-            .map_err(|error| Error::Invalid(format!("could not read scanimage output: {error}")))?;
+        .output()
+        .map_err(|e| Error::Io { path: PathBuf::from("scanimage"), source: e })?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(Error::Invalid(format!("scanimage -L failed: {stderr}")));
     }
-    if let Some(mut pipe) = child.stderr.take() {
-        pipe.read_to_end(&mut stderr)
-            .map_err(|error| Error::Invalid(format!("could not read scanimage errors: {error}")))?;
-    }
-    Ok(std::process::Output {
-        status,
-        stdout,
-        stderr,
-    })
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    Ok(parse_devices(&stdout))
 }
 
+/// Parse device list from scanimage -L output
 fn parse_devices(output: &str) -> Vec<ScanDevice> {
     output
         .lines()
         .filter_map(|line| {
-            let start = line.find("device `")? + 8;
-            let tail = &line[start..];
-            let end = tail.find('\'')?;
+            let line = line.trim();
+            if !line.starts_with("device `") {
+                return None;
+            }
+            let tail = &line[8..]; // skip "device `"
+            let end = tail.find("'")?;
             let id = tail[..end].to_owned();
-            let description = tail[end + 1..]
-                .trim_start()
-                .strip_prefix("is a ")
-                .unwrap_or_default()
-                .to_owned();
+            let tail = &tail[end + 1..];
+            if !tail.starts_with(" is a ") {
+                return None;
+            }
+            let description = tail[6..].trim().to_owned();
             Some(ScanDevice { id, description })
         })
         .collect()
+}
+
+/// Scan an image using SANE
+pub fn scan<P: AsRef<Path>>(output_path: P, options: &ScanOptions) -> Result<()> {
+    if options.device.is_empty() {
+        return Err(Error::Invalid("No scan device specified".into()));
+    }
+    if options.resolution == 0 {
+        return Err(Error::Invalid("Resolution must be > 0".into()));
+    }
+
+    let mut cmd = Command::new("scanimage");
+    cmd.arg("--device-name").arg(&options.device);
+    cmd.arg("--mode").arg(options.mode.argument());
+    cmd.arg("--resolution").arg(options.resolution.to_string());
+    cmd.arg("--format").arg("png");
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
+
+    let output = cmd.output().map_err(|e| Error::Io { path: PathBuf::from("scanimage"), source: e })?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(Error::Invalid(format!("scanimage failed: {stderr}")));
+    }
+
+    fs::write(output_path, output.stdout).map_err(|e| Error::Io { path: PathBuf::from("output"), source: e })?;
+
+    Ok(())
 }
 
 #[cfg(test)]

@@ -331,23 +331,22 @@ pub fn filter_factory_menu_button(ui: &mut egui::Ui, has_image: bool) -> Option<
     action
 }
 
-fn is_plugin_dll_32_available() -> bool {
-    // Simplified check - in reality this would check the cached status
+pub fn is_plugin_dll_32_available() -> bool {
     matches!(filter_factory_status(), FilterFactoryStatus::Available) || 
     matches!(filter_factory_status(), FilterFactoryStatus::MissingMultiple { plugin_dll_32: false, .. })
 }
 
-fn is_plugin_dll_64_available() -> bool {
+pub fn is_plugin_dll_64_available() -> bool {
     matches!(filter_factory_status(), FilterFactoryStatus::Available) || 
     matches!(filter_factory_status(), FilterFactoryStatus::MissingMultiple { plugin_dll_64: false, .. })
 }
 
-fn is_msvcrt10_available() -> bool {
+pub fn is_msvcrt10_available() -> bool {
     matches!(filter_factory_status(), FilterFactoryStatus::Available) || 
     matches!(filter_factory_status(), FilterFactoryStatus::MissingMultiple { msvcrt10: false, .. })
 }
 
-fn open_url(url: &str) {
+pub fn open_url(url: &str) {
     #[cfg(target_os = "linux")]
     {
         let _ = StdCommand::new("xdg-open").arg(url).spawn();
