@@ -163,9 +163,11 @@ impl FilterFactoryDownloadUrls {
     /// Adobe's Filter Factory SDK (official source for PLUGIN.dll)
     pub const ADOBE_FILTER_FACTORY_SDK: &'static str = "https://developer.adobe.com/photoshop/sdk.html";
     
-    /// dll-files.com (unofficial, legal gray area - user assumes all responsibility)
-    pub const DLL_FILES_PLUGIN_32: &'static str = "https://www.dll-files.com/download/a7dfe420902be3fca7bcf0118e667f89/plugin.dll.html?c=MnNsNk1CaXZOWHYvelhaR080clJ2Zz09";
-    pub const DLL_FILES_PLUGIN_64: &'static str = "https://www.dll-files.com/download/ac4ff955405a94b8c18586290abbb0fc/plugin.dll.html?c=MnNsNk1CaXZOWHYvelhaR080clJ2Zz09";
+    /// dllme.com (unofficial, legal gray area - user assumes all responsibility)
+    pub const PLUGIN_DLL_32: &'static str = "https://www.dllme.com/download.php?file=3228&id=caff42dd2e970e18f2ca36dda1de9afa&key=973b4868037484bd37ab2d28d924beb06985e907f7ca1fb497fcd7f8e0bd2e11&iss=1796221002";
+    pub const PLUGIN_DLL_64: &'static str = "https://www.dllme.com/download.php?file=3228&id=caff42dd2e970e18f2ca36dda1de9afa&key=973b4868037484bd37ab2d28d924beb06985e907f7ca1fb497fcd7f8e0bd2e11&iss=1796221002";
+    pub const PSPI_HOST_DLL: &'static str = "https://www.dllme.com/download.php?file=93183&id=60db8e43b709c2eef22713085fac8b09&key=6d346ca4400a2d74742b5e4d0add8466695ce6dbd1fa21cfc9946f2e7f276607&iss=1796220859";
+    pub const MSVCRT10_DLL: &'static str = "https://www.dllme.com/download.php?file=25943&id=319a06344cb5287f0f917add74a6e177&key=a3d31e8ffae67c2feb2a0b23e002b185888582f87c131b1a21a08882e27a153f&iss=1796221107";
     
     /// WineHQ for running 32-bit Windows apps on Linux
     pub const WINEHQ: &'static str = "https://www.winehq.org/";
@@ -211,11 +213,11 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
                             if ui.small_button("ℹ Adobe Filter Factory SDK (official)").clicked() {
                                 open_url(FilterFactoryDownloadUrls::ADOBE_FILTER_FACTORY_SDK);
                             }
-                            if ui.small_button("⚠ dll-files.com 32-bit (unofficial)").clicked() {
-                                open_url(FilterFactoryDownloadUrls::DLL_FILES_PLUGIN_32);
+                            if ui.small_button("⚠ dllme.com 32-bit (unofficial)").clicked() {
+                                open_url(FilterFactoryDownloadUrls::PLUGIN_DLL_32);
                             }
-                            if ui.small_button("⚠ dll-files.com 64-bit (unofficial)").clicked() {
-                                open_url(FilterFactoryDownloadUrls::DLL_FILES_PLUGIN_64);
+                            if ui.small_button("⚠ dllme.com 64-bit (unofficial)").clicked() {
+                                open_url(FilterFactoryDownloadUrls::PLUGIN_DLL_64);
                             }
                         });
                     }
@@ -228,6 +230,9 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
                             }
                             if ui.small_button("ℹ Legacy VC++ Runtimes").clicked() {
                                 open_url(FilterFactoryDownloadUrls::MICROSOFT_LEGACY_VC);
+                            }
+                            if ui.small_button("⚠ dllme.com MSVCRT10.dll (unofficial)").clicked() {
+                                open_url(FilterFactoryDownloadUrls::MSVCRT10_DLL);
                             }
                         });
                     }
@@ -249,12 +254,20 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
                         open_url(FilterFactoryDownloadUrls::ADOBE_FILTER_FACTORY_SDK);
                     }
                     
-                    if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dll-files.com 32-bit")).clicked() {
-                        open_url(FilterFactoryDownloadUrls::DLL_FILES_PLUGIN_32);
+                    if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com PLUGIN.dll 32-bit")).clicked() {
+                        open_url(FilterFactoryDownloadUrls::PLUGIN_DLL_32);
                     }
                     
-                    if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dll-files.com 64-bit")).clicked() {
-                        open_url(FilterFactoryDownloadUrls::DLL_FILES_PLUGIN_64);
+                    if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com PLUGIN.dll 64-bit")).clicked() {
+                        open_url(FilterFactoryDownloadUrls::PLUGIN_DLL_64);
+                    }
+                    
+                    if ui.add_sized([180.0, 30.0], egui::Button::new("⚠ dllme.com pspiHost.dll")).clicked() {
+                        open_url(FilterFactoryDownloadUrls::PSPI_HOST_DLL);
+                    }
+                    
+                    if ui.add_sized([150.0, 30.0], egui::Button::new("⚠ dllme.com MSVCRT10.dll")).clicked() {
+                        open_url(FilterFactoryDownloadUrls::MSVCRT10_DLL);
                     }
                     
                     if ui.add_sized([120.0, 30.0], egui::Button::new("🔗 Microsoft VC++")).clicked() {
@@ -273,11 +286,14 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
                 ui.add_space(5.0);
                 ui.separator();
                 ui.add_space(5.0);
-                ui.small("⚠ LEGAL WARNING: dll-files.com is an unofficial third-party site. Downloading DLLs from");
+                ui.small("⚠ LEGAL WARNING: dllme.com is an unofficial third-party site. Downloading DLLs from");
                 ui.small("third-party sources carries risks (malware, version mismatch, license violations).");
                 ui.small("YOU ASSUME ALL RESPONSIBILITY for any repercussions of downloading/using these files.");
                 ui.small("WingoView developers are not liable for any damages from third-party downloads.");
                 ui.small("Always prefer official sources (Adobe SDK, Microsoft) when possible.");
+                ui.add_space(5.0);
+                ui.small("⚠ NOTE: 8BF filter support on Linux/Unix REQUIRES Wine to be installed.");
+                ui.small("8BF plugins are Windows binaries and cannot run natively on Unix-like systems.");
             });
         });
     
