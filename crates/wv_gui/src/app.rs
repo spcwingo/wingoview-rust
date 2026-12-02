@@ -13,6 +13,7 @@ use wv_filmsim;
 use wv_lcms;
 use wv_optipng;
 use wv_paint::TextStyle;
+use wv_scan;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -795,13 +796,17 @@ impl ViewerApp {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label("Device:");
+                    ui.label("Source: (select images to burn)");
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Output:");
                     ui.text_edit_singleline(&mut self.burn_device);
                 });
-                ui.checkbox(&mut self.burn_simulate, "Simulate (no write)");
+                ui.checkbox(&mut self.burn_simulate, "Burn to ISO image file instead of device");
                 ui.separator();
                 ui.horizontal(|ui| {
                     if ui.button("Burn").clicked() {
+                        // TODO: Implement actual burning
                         self.status = "Burn not yet implemented".to_owned();
                         self.show_burn = false;
                     }
@@ -816,16 +821,41 @@ impl ViewerApp {
         if !self.show_scan {
             return;
         }
+        // Get available SANE devices
+        let devices = match wv_scan::list_devices() {
+            Ok(d) => d,
+            Err(e) => {
+                self.error = Some(format!("Failed to enumerate scanners: {e}"));
+                self.show_scan = false;
+                return;
+            }
+        };
+        
         egui::Window::new("Scan")
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label("Device:");
-                    ui.text_edit_singleline(&mut self.scan_destination);
+                    if devices.is_empty() {
+                        ui.label("(no scanners found)");
+                    } else {
+                        egui::ComboBox::from_id_salt("scan_device")
+                            .selected_text(&self.scan_destination)
+                            .show_ui(ui, |ui| {
+                                for device in &devices {
+                                    ui.selectable_value(
+                                        &mut self.scan_destination,
+                                        device.description.clone(),
+                                        &device.description,
+                                    );
+                                }
+                            });
+                    }
                 });
                 ui.horizontal(|ui| {
                     if ui.button("Scan").clicked() {
+                        // TODO: Implement actual scanning
                         self.status = "Scan not yet implemented".to_owned();
                         self.show_scan = false;
                     }
@@ -845,11 +875,12 @@ impl ViewerApp {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label("Printer:");
+                    ui.label("Printer (CUPS):");
                     ui.text_edit_singleline(&mut self.print_destination);
                 });
                 ui.horizontal(|ui| {
                     if ui.button("Print").clicked() {
+                        // TODO: Implement actual printing
                         self.status = "Print not yet implemented".to_owned();
                         self.show_print = false;
                     }
