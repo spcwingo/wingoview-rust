@@ -7,13 +7,13 @@ use crate::zoom::Zoom;
 use eframe::egui::{
     self, ColorImage, Context, TextureHandle, TextureOptions,
 };
+use rfd::FileDialog;
 use wv_core::{Image, LoadOptions, ResizeFilter};
 use wv_paint::TextStyle;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-
 #[allow(dead_code)]
 const IMAGE_EXTENSIONS: &[&str] = &[
     "avif", "bmp", "cin", "dcm", "dicom", "djv", "djvu", "dds", "dpx", "exr", "fits", "flif",
@@ -279,6 +279,29 @@ impl ViewerApp {
                     path.display()
                 ));
                 self.status = format!("Unable to open {}", path.display());
+            }
+        }
+    }
+
+    fn load_file(&mut self, ctx: &Context, path: &Path) {
+        self.load_path(ctx, path.to_path_buf());
+    }
+
+    fn save_file(&mut self, path: &Path) {
+        let Some(image) = &self.image else {
+            self.error = Some("No image to save".to_owned());
+            return;
+        };
+        match wv_host::save(path, image) {
+            Ok(()) => {
+                self.modified = false;
+                self.loaded_path = Some(path.to_path_buf());
+                self.status = format!("Saved {}", path.display());
+                self.error = None;
+            }
+            Err(error) => {
+                self.error = Some(format!("Could not save '{}': {error}", path.display()));
+                self.status = format!("Unable to save {}", path.display());
             }
         }
     }
@@ -857,10 +880,26 @@ impl ViewerApp {
     fn execute(&mut self, ctx: &Context, command: Command) {
         match command {
             Command::Open => {
-                // File open dialog
+                if let Some(path) = FileDialog::new()
+                    .add_filter("Images", &["avif", "bmp", "gif", "jpeg", "jpg", "png", "tiff", "tif", "webp", "jxl", "jp2", "j2k", "dcm", "djv", "djvu", "dds", "exr", "flif", "hdr", "ico", "pcx", "qoi", "tga", "svg", "wbmp", "xcf", "pdf", "mng", "wsq"])
+                    .add_filter("All files", &["*"])
+                    .pick_file()
+                {
+                    self.load_file(ctx, &path);
+                }
             }
             Command::SaveAs => {
-                // File save dialog
+                if let Some(path) = FileDialog::new()
+                    .add_filter("PNG", &["png"])
+                    .add_filter("JPEG", &["jpg", "jpeg"])
+                    .add_filter("BMP", &["bmp"])
+                    .add_filter("TIFF", &["tiff", "tif"])
+                    .add_filter("WebP", &["webp"])
+                    .add_filter("All files", &["*"])
+                    .save_file()
+                {
+                    self.save_file(&path);
+                }
             }
             Command::Print => { /* ... */ }
             Command::Scan => { /* ... */ }
