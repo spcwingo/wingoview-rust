@@ -342,8 +342,8 @@ impl ViewerApp {
         description: &str,
         operation: impl FnOnce(&Image) -> Image,
     ) {
-        self.push_history(ctx);
         self.try_transform(ctx, description, |image| Ok(operation(image)));
+        self.push_history(ctx);
     }
 
     fn try_transform(
@@ -352,7 +352,6 @@ impl ViewerApp {
         description: &str,
         operation: impl FnOnce(&Image) -> wv_core::Result<Image>,
     ) {
-        self.push_history(ctx);
         let Some(image) = self.image.as_ref() else {
             self.error = Some("There is no image to edit. Open an image first.".to_owned());
             return;
@@ -363,6 +362,7 @@ impl ViewerApp {
                 self.modified = true;
                 self.status = format!("{description}; use File > Save As to keep the changes");
                 self.error = None;
+                self.push_history(ctx);
             }
             Err(error) => {
                 self.error = Some(error.to_string());
@@ -415,7 +415,6 @@ impl ViewerApp {
     }
 
     fn crop_selection(&mut self, ctx: &Context) {
-        self.push_history(ctx);
         let Some(selection) = self.selection else {
             self.error = Some("No selection to crop".to_owned());
             return;
@@ -426,6 +425,7 @@ impl ViewerApp {
         self.set_image(ctx, image);
         self.modified = true;
         self.status = "Cropped selection".to_owned();
+        self.push_history(ctx);
     }
 
     fn navigate_previous(&mut self, ctx: &Context) {
@@ -983,8 +983,6 @@ impl ViewerApp {
             }
         };
 
-        self.push_history(ctx);
-        
         // Run 8BF filter
         let result = wv_8bf::apply_filter(&host_path, &filter_path, &input_bmp, &output_bmp);
         
@@ -999,6 +997,7 @@ impl ViewerApp {
                     self.modified = true;
                     self.status = "8BF filter applied".to_owned();
                     self.error = None;
+                    self.push_history(ctx);
                 } else {
                     self.error = Some("Failed to reload filtered image".to_owned());
                 }
