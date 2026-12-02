@@ -707,12 +707,24 @@ impl ViewerApp {
                     .min(available.y / image_size.y)
                     .min(1.0);
                 let scaled = image_size * scale * self.zoom.factor();
-                let rect = ui.allocate_at_least(scaled, egui::Sense::drag()).0;
+                let (rect, response) = ui.allocate_at_least(scaled, egui::Sense::drag());
                 let image_rect = egui::Rect::from_min_size(
                     rect.min + (rect.size() - scaled) * 0.5,
                     scaled,
                 );
                 ui.put(image_rect, egui::Image::new(texture).fit_to_exact_size(scaled));
+                
+                // Handle paint/selection input
+                if self.paint_mode || self.selection_drag.is_some() || response.dragged() {
+                    self.handle_paint_input(ctx, &response);
+                }
+                // Handle selection drag
+                if response.dragged_by(egui::PointerButton::Primary) && !self.paint_mode {
+                    self.start_selection(response.interact_pointer_pos());
+                }
+                if self.selection_drag.is_some() && !response.dragged() {
+                    self.selection_drag = None;
+                }
             } else {
                 ui.centered_and_justified(|ui| {
                     ui.label("No image loaded. Use File > Open to load an image.");
@@ -779,12 +791,76 @@ impl ViewerApp {
         // Text dialog implementation
     }
 
-    fn handle_paint_input(&mut self, _ctx: &Context, _response: &egui::Response) {
-        // Paint input handling
+    fn handle_paint_input(&mut self, _ctx: &Context, response: &egui::Response) {
+        if self.paint_mode {
+            if let Some(pos) = response.interact_pointer_pos() {
+                let image_pos = self.screen_to_image_coords(pos);
+                if let Some(start) = self.paint_start {
+                    self.paint_last = Some(image_pos);
+                    self.apply_paint_stroke(_ctx, start, image_pos);
+                    self.paint_start = Some(image_pos);
+                } else {
+                    self.paint_start = Some(image_pos);
+                }
+            }
+        } else if self.selection_drag.is_some() {
+            // Call screen_to_image_coords BEFORE mutable borrow on drag
+            if let Some(pos) = response.interact_pointer_pos() {
+                let image_pos = self.screen_to_image_coords(pos);
+                if let Some(drag) = &mut self.selection_drag {
+                    drag.current = egui::Pos2::new(image_pos.0 as f32, image_pos.1 as f32);
+                    let image_opt = self.image.as_ref().cloned();
+                    if let Some(image) = image_opt {
+                        if let Some(sel) = PixelSelection::from_screen(
+                            drag.start,
+                            drag.current,
+                            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(800.0, 600.0)),
+                            image.width(),
+                            image.height(),
+                        ) {
+                            self.selection = Some(sel);
+                        }
+                    }
+                }
+            }
+        }
     }
-
+    fn start_selection(&mut self, pos: Option<egui::Pos2>) {
+        if let Some(pos) = pos {
+            let image_pos = self.screen_to_image_coords(pos);
+            let image_pos_f32 = egui::Pos2::new(image_pos.0 as f32, image_pos.1 as f32);
+            self.selection_drag = Some(ScreenSelection {
+                start: image_pos_f32,
+                current: image_pos_f32,
+            });
+        }
+    }
+    
+    
+    fn screen_to_image_coords(&self, screen_pos: egui::Pos2) -> (i32, i32) {
+        if let Some(texture) = &self.texture {
+            let image_size = texture.size_vec2();
+            // Approximate available space - in practice this should come from the actual UI layout
+            let available = egui::Vec2::new(800.0, 600.0);
+            let scale = (available.x / image_size.x).min(available.y / image_size.y).min(1.0);
+            let scaled = image_size * scale * self.zoom.factor();
+            let rect = egui::Rect::from_min_size(
+                egui::Pos2::new(0.0, 0.0) + (available - scaled) * 0.5,
+                scaled,
+            );
+            if rect.contains(screen_pos) {
+                let rel = screen_pos - rect.min;
+                return ((rel.x / scaled.x * image_size.x) as i32, (rel.y / scaled.y * image_size.y) as i32);
+            }
+        }
+        (0, 0)
+    }
+    
+    fn apply_paint_stroke(&mut self, ctx: &Context, start: (i32, i32), end: (i32, i32)) {
+        // TODO: Implement actual paint stroke
+    }
+    
     fn show_thumbnails(&mut self, _ctx: &Context) {
-        // Thumbnails implementation
     }
 
     fn show_burn_dialog(&mut self, ctx: &Context) {
@@ -1541,11 +1617,11 @@ impl ViewerApp {
                         self.execute(ctx, Command::AutoContrast);
                         ui.close_menu();
                     }
-                    ui.separator();
-                    self.show_effects_menu(ui, has_image);
+                    if let Some(cmd) = self.show_effects_menu(ui, has_image) {
+                        self.execute(ctx, cmd);
+                    }
                     ui.separator();
                     self.show_swap_colors_menu(ui, has_image);
-                    ui.separator();
                     if ui.add_enabled(has_image, egui::Button::new("Photoshop 8BF Filter...")).clicked() {
                         if !crate::filter_factory::is_filter_factory_available() {
                             if crate::filter_factory::show_filter_factory_warning(ui) {
