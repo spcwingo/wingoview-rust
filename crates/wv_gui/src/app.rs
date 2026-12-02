@@ -1460,7 +1460,9 @@ impl ViewerApp {
                     ui.separator();
                     if ui.add_enabled(has_image, egui::Button::new("Photoshop 8BF Filter...")).clicked() {
                         if !crate::filter_factory::is_filter_factory_available() {
-                            crate::filter_factory::show_filter_factory_warning(ui);
+                            if crate::filter_factory::show_filter_factory_warning(ui) {
+                                self.execute(ctx, Command::EightBfFilter);
+                            }
                         } else {
                             self.execute(ctx, Command::EightBfFilter);
                         }
