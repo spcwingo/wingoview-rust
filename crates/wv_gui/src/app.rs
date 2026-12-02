@@ -267,6 +267,10 @@ impl ViewerApp {
                 self.set_image(ctx, image);
                 self.status = format!("Loaded {}", path.display());
                 self.error = None;
+                // Initialize history with the loaded image
+                self.history.clear();
+                self.history.push(self.image.as_ref().unwrap().clone());
+                self.history_index = 0;
                 self.configure_animation(&path);
                 let interval = self
                     .navigation
@@ -367,16 +371,19 @@ impl ViewerApp {
         }
     }
 
-    fn push_history(&mut self, ctx: &Context) {
+    fn push_history(&mut self, _ctx: &Context) {
         if let Some(image) = &self.image {
-            if self.history_index < self.history.len() {
-                self.history.truncate(self.history_index);
+            if self.history_index + 1 < self.history.len() {
+                self.history.truncate(self.history_index + 1);
             }
             self.history.push(image.clone());
             if self.history.len() > 50 {
                 self.history.remove(0);
+                if self.history_index > 0 {
+                    self.history_index -= 1;
+                }
             } else {
-                self.history_index = self.history.len();
+                self.history_index = self.history.len() - 1;
             }
         }
     }
