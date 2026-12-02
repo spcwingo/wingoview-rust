@@ -37,6 +37,15 @@ fn convert_with_profiles(
     Ok(output)
 }
 
+/// Load an ICC profile from a file and transform the image to sRGB
+pub fn transform_image(image: &Image, profile_path: &std::path::Path) -> Result<Image> {
+    let profile_data = std::fs::read(profile_path).map_err(|e| Error::Io {
+        path: profile_path.to_path_buf(),
+        source: e,
+    })?;
+    convert_to_srgb(image, &profile_data)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -9,6 +9,9 @@ use eframe::egui::{
 };
 use rfd::FileDialog;
 use wv_core::{Image, LoadOptions, ResizeFilter};
+use wv_filmsim;
+use wv_lcms;
+use wv_optipng;
 use wv_paint::TextStyle;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -561,7 +564,7 @@ impl ViewerApp {
                 });
                 ui.horizontal(|ui| {
                     ui.label("Contrast");
-                    ui.add(egui::Slider::new(&mut self.adjust_contrast, -255..=255));
+                    ui.add(egui::Slider::new(&mut self.adjust_contrast, -100..=100));
                 });
                 ui.horizontal(|ui| {
                     ui.label("Gamma");
@@ -1008,6 +1011,64 @@ impl ViewerApp {
         ctx.request_repaint();
     }
 
+    fn apply_film_lut(&mut self, ctx: &Context) {
+        let Some(loaded_path) = &self.loaded_path else {
+            self.error = Some("No image loaded".to_owned());
+            return;
+        };
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("Cube LUT", &["cube"])
+            .add_filter("All files", &["*"])
+            .pick_file()
+        {
+            if let Ok(lut) = wv_filmsim::load_cube(&path) {
+                self.try_transform(ctx, "Film LUT applied", |img| {
+                    wv_filmsim::apply_lut(img, &lut, 1.0)
+                });
+            } else {
+                self.error = Some("Failed to load .cube LUT file".to_owned());
+            }
+        }
+    }
+
+    fn apply_icc_profile(&mut self, ctx: &Context) {
+        let Some(loaded_path) = &self.loaded_path else {
+            self.error = Some("No image loaded".to_owned());
+            return;
+        };
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("ICC Profile", &["icc", "icm"])
+            .add_filter("All files", &["*"])
+            .pick_file()
+        {
+            self.try_transform(ctx, "ICC Profile applied", |img| {
+                wv_lcms::transform_image(img, &path)
+            });
+        }
+    }
+
+    fn optimize_png(&mut self, ctx: &Context) {
+        let Some(image) = &self.image else {
+            self.error = Some("No image to optimize".to_owned());
+            return;
+        };
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("PNG", &["png"])
+            .add_filter("All files", &["*"])
+            .save_file()
+        {
+            match wv_optipng::optimize_to_file(image, &path) {
+                Ok(()) => {
+                    self.status = format!("Optimized PNG saved to {}", path.display());
+                    self.error = None;
+                }
+                Err(e) => {
+                    self.error = Some(format!("Optimize PNG failed: {e}"));
+                }
+            }
+        }
+    }
+
     fn open_iptc(&mut self) {
         let Some(path) = self.loaded_path.as_ref() else {
             self.status = "Open a JPEG before editing IPTC metadata".to_owned();
@@ -1195,15 +1256,15 @@ impl ViewerApp {
                     "Paint mode closed".to_owned()
                 };
             }
-            Command::ApplyFilmLut => { /* Film LUT */ }
-            Command::ApplyIcc => { /* ICC */ }
+            Command::ApplyFilmLut => self.apply_film_lut(ctx),
+            Command::ApplyIcc => self.apply_icc_profile(ctx),
             Command::PlayVideo => { /* Video */ }
             Command::ExportVideo => { /* Export video */ }
             Command::FtpUpload => self.ftp_dialog = Some(FtpOperation::Upload),
             Command::FtpDownload => self.ftp_dialog = Some(FtpOperation::Download),
             Command::EmailImage => self.show_email = true,
             Command::IptcMetadata => self.open_iptc(),
-            Command::OptimizePng => { /* Optimize PNG */ }
+            Command::OptimizePng => self.optimize_png(ctx),
         }
     }
     fn show_menu_bar(&mut self, ctx: &Context) {

@@ -128,6 +128,21 @@ impl CubeLut {
     }
 }
 
+/// Load a .cube LUT file
+pub fn load_cube(path: &std::path::Path) -> Result<CubeLut> {
+    let source = std::fs::read_to_string(path).map_err(|e| Error::Io {
+        path: path.to_path_buf(),
+        source: e,
+    })?;
+    CubeLut::parse(&source)
+}
+
+/// Apply a loaded cube LUT to an image
+pub fn apply_lut(image: &Image, lut: &CubeLut, intensity: f32) -> Result<Image> {
+    lut.apply(image, intensity)
+}
+
+
 fn parse_color(fields: &[&str]) -> Result<[f32; 3]> {
     if fields.len() != 3 {
         return Err(Error::Decode("LUT color row must have three values".into()));

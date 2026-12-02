@@ -1,4 +1,4 @@
-use wv_core::{Error, Result};
+use wv_core::{Error, Image, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -59,6 +59,18 @@ fn replace_file(output: &Path, destination: &Path) -> Result<()> {
             Err(Error::Encode(error.to_string()))
         }
     }
+}
+
+/// Optimize an Image and save to a file path
+pub fn optimize_to_file(image: &Image, destination: &Path) -> Result<()> {
+    let temp_dir = std::env::temp_dir();
+    let temp_path = temp_dir.join(format!("wv-optipng-{}.png", std::process::id()));
+    wv_core::save(&temp_path, image)?;
+    optimize(&temp_path)?;
+    std::fs::rename(&temp_path, destination).map_err(|e| Error::Io {
+        path: destination.to_path_buf(),
+        source: e,
+    })
 }
 
 #[cfg(test)]
