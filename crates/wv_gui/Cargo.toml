@@ -1,0 +1,27 @@
+[package]
+name = "wv_gui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+wv_core.workspace = true
+wv_host.workspace = true
+wv_metadata.workspace = true
+wv_document.workspace = true
+wv_effects.workspace = true
+wv_8bf.workspace = true
+wv_lcms.workspace = true
+wv_video.workspace = true
+wv_paint.workspace = true
+wv_ftp.workspace = true
+wv_email.workspace = true
+wv_filmsim.workspace = true
+wv_print.workspace = true
+wv_scan.workspace = true
+wv_burning.workspace = true
+wv_ocr.workspace = true
+wv_optipng.workspace = true
+eframe.workspace = true
+rfd.workspace = true
+glob.workspace = true

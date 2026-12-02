@@ -1,0 +1,19 @@
+[package]
+name = "wv_pdf"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+legacy-export = []
+
+[dependencies]
+wv_core.workspace = true
+wv_plugin_api.workspace = true
+hayro = "0.9"
+
+[dev-dependencies]
+wv_document.workspace = true

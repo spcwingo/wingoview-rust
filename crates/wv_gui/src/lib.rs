@@ -1,0 +1,60 @@
+mod app;
+mod filter_factory;
+mod navigation;
+mod selection;
+mod slideshow;
+mod zoom;
+
+pub use app::{Command, ViewerApp};
+
+use eframe::egui;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Default)]
+pub struct GuiOptions {
+    pub thumbnails: bool,
+    pub slideshow: bool,
+    pub slideshow_close: bool,
+    pub fullscreen: bool,
+    pub fullscreen_exit: bool,
+    pub title: Option<String>,
+    pub position: Option<(i32, i32)>,
+    pub file_pattern: Option<String>,
+    pub slide_times: Vec<Option<u64>>,
+}
+
+/// Starts the viewer and optionally opens a file or an explicitly supplied file list.
+pub fn run(initial_files: Vec<PathBuf>) -> eframe::Result<()> {
+    run_with_options(initial_files, GuiOptions::default())
+}
+
+pub fn run_with_options(initial_files: Vec<PathBuf>, options: GuiOptions) -> eframe::Result<()> {
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size([1100.0, 760.0])
+        .with_min_inner_size([480.0, 320.0]);
+    if let Some(title) = options.title.as_deref() {
+        viewport = viewport.with_title(title);
+    }
+    if let Some((x, y)) = options.position {
+        viewport = viewport.with_position([x as f32, y as f32]);
+    }
+    let native = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
+    let app_name = options
+        .title
+        .clone()
+        .unwrap_or_else(|| "WingoView".to_owned());
+    eframe::run_native(
+        &app_name,
+        native,
+        Box::new(move |cc| {
+            Ok(Box::new(ViewerApp::new_with_options(
+                cc,
+                initial_files,
+                options,
+            )))
+        }),
+    )
+}

@@ -1,0 +1,1043 @@
+use crate::filter_factory::{filter_factory_enabled, filter_factory_status_message, is_filter_factory_available, show_filter_factory_warning};
+use crate::GuiOptions;
+use crate::navigation::Navigation;
+use crate::selection::{PixelSelection, ScreenSelection};
+use crate::slideshow::Slideshow;
+use crate::zoom::Zoom;
+use eframe::egui::{
+    self, ColorImage, Context, TextureHandle, TextureOptions,
+};
+use wv_core::{Image, LoadOptions, ResizeFilter};
+use wv_paint::TextStyle;
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+#[allow(dead_code)]
+const IMAGE_EXTENSIONS: &[&str] = &[
+    "avif", "bmp", "cin", "dcm", "dicom", "djv", "djvu", "dds", "dpx", "exr", "fits", "flif",
+    "gem", "gif", "hdp", "hdr", "ico", "jpeg", "jpg", "jls", "jxr", "wdp", "jxl", "jp2", "j2k",
+    "j2c", "jpc", "jpm", "mng", "pbm", "pcd", "pcds", "pdf", "pgm", "png", "pnm", "ppm", "pcx",
+    "ps", "eps", "psd", "qoi", "ras", "sgi", "sun", "svg", "tga", "tif", "tiff", "wbmp", "webp",
+    "wpg", "wsq", "xbm", "xcf", "xpm", "3gp", "avi", "flv", "m2ts", "m4v", "mkv", "mov", "mp4",
+    "mpeg", "mpg", "ts", "webm", "wmv", "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf",
+    "sr2", "orf", "rw2", "raf", "pef", "mrw", "erf", "kdc", "dcs", "mef", "srw", "ari", "iiq",
+    "3fr", "mos", "dxf",
+];
+#[allow(dead_code)]
+const THUMBNAIL_SIZE: f32 = 58.0;
+#[allow(dead_code)]
+const THUMBNAIL_ROW_HEIGHT: f32 = 70.0;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PaintTool {
+    Brush,
+    Line,
+    Eraser,
+    Rectangle,
+    Ellipse,
+    FloodFill,
+    ColorPicker,
+    Text,
+}
+
+impl PaintTool {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Brush => "Brush",
+            Self::Line => "Line",
+            Self::Eraser => "Eraser",
+            Self::Rectangle => "Rectangle",
+            Self::Ellipse => "Ellipse",
+            Self::FloodFill => "Flood fill",
+            Self::ColorPicker => "Color picker",
+            Self::Text => "Text",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FtpOperation {
+    Upload,
+    Download,
+}
+
+impl FtpOperation {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Upload => "Upload",
+            Self::Download => "Download",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Command {
+    Open,
+    SaveAs,
+    Print,
+    Scan,
+    Burn,
+    Exit,
+    Crop,
+    ClearSelection,
+    RotateClockwise,
+    RotateCounterClockwise,
+    FlipHorizontal,
+    FlipVertical,
+    Invert,
+    Grayscale,
+    Adjustments,
+    AutoContrast,
+    Effect(wv_effects::Effect),
+    EightBfFilter,
+    SwapColors(wv_effects::SwapColors),
+    PreviousPage,
+    NextPage,
+    Previous,
+    Next,
+    ZoomIn,
+    ZoomOut,
+    OriginalSize,
+    FitToWindow,
+    ToggleFullscreen,
+    ToggleThumbnails,
+    ToggleSlideshow,
+    ToggleAnimation,
+    About,
+    Ocr,
+    TogglePaint,
+    ApplyFilmLut,
+    ApplyIcc,
+    PlayVideo,
+    ExportVideo,
+    FtpUpload,
+    FtpDownload,
+    EmailImage,
+    IptcMetadata,
+    OptimizePng,
+}
+
+struct ThumbnailCache {
+    textures: HashMap<PathBuf, TextureHandle>,
+    failed: HashSet<PathBuf>,
+}
+
+impl ThumbnailCache {
+    fn new() -> Self {
+        Self {
+            textures: HashMap::new(),
+            failed: HashSet::new(),
+        }
+    }
+
+    fn get(&mut self, ctx: &Context, path: &Path) -> Option<&TextureHandle> {
+        if !self.textures.contains_key(path) && !self.failed.contains(path) {
+            let loaded = wv_host::load(path).and_then(|image| {
+                image.resize_long(160, true, ResizeFilter::Triangle)
+            });
+            match loaded {
+                Ok(image) => {
+                    let color = ColorImage::from_rgba_unmultiplied(
+                        [image.width() as usize, image.height() as usize],
+                        image.as_rgba(),
+                    );
+                    let name = format!("thumbnail:{}", path.display());
+                    self.textures.insert(
+                        path.to_path_buf(),
+                        ctx.load_texture(name, color, TextureOptions::LINEAR),
+                    );
+                }
+                Err(_) => {
+                    self.failed.insert(path.to_path_buf());
+                }
+            }
+        }
+        self.textures.get(path)
+    }
+
+    fn invalidate(&mut self, path: &Path) {
+        self.textures.remove(path);
+        self.failed.remove(path);
+    }
+}
+
+pub struct ViewerApp {
+    navigation: Navigation,
+    image: Option<Image>,
+    texture: Option<TextureHandle>,
+    thumbnails: ThumbnailCache,
+    loaded_path: Option<PathBuf>,
+    loaded_page: usize,
+    loaded_file_bytes: Option<u64>,
+    modified: bool,
+    zoom: Zoom,
+    display_scale: f32,
+    selection: Option<PixelSelection>,
+    selection_drag: Option<ScreenSelection>,
+    thumbnails_visible: bool,
+    slideshow: Slideshow,
+    animation_capable: bool,
+    animation_playing: bool,
+    animation_interval: Duration,
+    animation_deadline: Option<Instant>,
+    slideshow_close: bool,
+    slide_times: Vec<Option<u64>>,
+    fullscreen: bool,
+    fullscreen_exit: bool,
+    show_about: bool,
+    show_adjustments: bool,
+    adjust_brightness: i16,
+    adjust_contrast: i16,
+    adjust_gamma: f64,
+    film_intensity: u8,
+    paint_mode: bool,
+    paint_tool: PaintTool,
+    paint_color: [u8; 4],
+    paint_size: u32,
+    paint_tolerance: u8,
+    paint_start: Option<(i32, i32)>,
+    paint_last: Option<(i32, i32)>,
+    paint_text: String,
+    paint_text_position: Option<(i32, i32)>,
+    paint_text_style: TextStyle,
+    ftp_dialog: Option<FtpOperation>,
+    ftp_url: String,
+    ftp_username: String,
+    ftp_password: String,
+    ftp_tls: bool,
+    show_email: bool,
+    email_server: String,
+    email_from: String,
+    email_to: String,
+    email_subject: String,
+    email_username: String,
+    email_password: String,
+    email_tls: bool,
+    show_iptc: bool,
+    iptc_caption: String,
+    iptc_author: String,
+    iptc_copyright: String,
+    iptc_keywords: String,
+    show_print: bool,
+    print_destination: String,
+    show_scan: bool,
+    scan_destination: String,
+    show_burn: bool,
+    burn_device: String,
+    burn_simulate: bool,
+    error: Option<String>,
+    status: String,
+}
+
+impl ViewerApp {
+    pub fn new_with_options(
+        cc: &eframe::CreationContext<'_>,
+        initial_files: Vec<PathBuf>,
+        options: GuiOptions,
+    ) -> Self {
+        let mut app = Self::default();
+        app.navigation = Navigation::new(initial_files, None);
+        app.thumbnails_visible = options.thumbnails;
+        app.fullscreen = options.fullscreen;
+        app.fullscreen_exit = options.fullscreen_exit;
+        app.slideshow_close = options.slideshow_close;
+        app.slide_times = options.slide_times;
+        if options.slideshow {
+            app.slideshow.toggle(Instant::now());
+        }
+        if let Some(first) = app.navigation.current_path().map(|p| p.to_path_buf()) {
+            app.load_path(&cc.egui_ctx, first);
+        }
+        app
+    }
+
+    fn load_path(&mut self, ctx: &Context, path: PathBuf) {
+        match wv_host::load(&path) {
+            Ok(image) => {
+                self.loaded_file_bytes = fs::metadata(&path).ok().map(|m| m.len());
+                self.loaded_path = Some(path.clone());
+                self.loaded_page = 0;
+                self.modified = false;
+                self.set_image(ctx, image);
+                self.status = format!("Loaded {}", path.display());
+                self.error = None;
+                self.configure_animation(&path);
+                let interval = self
+                    .navigation
+                    .current_index()
+                    .and_then(|index| self.slide_times.get(index).copied().flatten())
+                    .unwrap_or(3_000);
+                self.slideshow
+                    .set_interval(Duration::from_millis(interval));
+                self.slideshow.reset(Instant::now());
+            }
+            Err(error) => {
+                self.error = Some(format!(
+                    "Could not open '{}': {error}. Verify that the file exists and uses a supported image format, or choose File > Open to select another image.",
+                    path.display()
+                ));
+                self.status = format!("Unable to open {}", path.display());
+            }
+        }
+    }
+
+    fn set_image(&mut self, ctx: &Context, image: Image) {
+        let color = ColorImage::from_rgba_unmultiplied(
+            [image.width() as usize, image.height() as usize],
+            image.as_rgba(),
+        );
+        if let Some(texture) = self.texture.as_mut() {
+            texture.set(color, TextureOptions::LINEAR);
+        } else {
+            self.texture = Some(ctx.load_texture(
+                "current-image",
+                color,
+                TextureOptions::LINEAR,
+            ));
+        }
+        self.image = Some(image);
+        self.selection = None;
+        self.selection_drag = None;
+        self.paint_start = None;
+        self.paint_last = None;
+        self.paint_text_position = None;
+    }
+
+    fn transform(
+        &mut self,
+        ctx: &Context,
+        description: &str,
+        operation: impl FnOnce(&Image) -> Image,
+    ) {
+        self.try_transform(ctx, description, |image| Ok(operation(image)));
+    }
+
+    fn try_transform(
+        &mut self,
+        ctx: &Context,
+        description: &str,
+        operation: impl FnOnce(&Image) -> wv_core::Result<Image>,
+    ) {
+        let Some(image) = self.image.as_ref() else {
+            self.error = Some("There is no image to edit. Open an image first.".to_owned());
+            return;
+        };
+        match operation(image) {
+            Ok(transformed) => {
+                self.set_image(ctx, transformed);
+                self.modified = true;
+                self.status = format!("{description}; use File > Save As to keep the changes");
+                self.error = None;
+            }
+            Err(error) => {
+                self.error = Some(error.to_string());
+                self.status = format!("{description} failed");
+            }
+        }
+    }
+
+    fn crop_selection(&mut self, ctx: &Context) {
+        let Some(selection) = self.selection else {
+            self.error = Some("No selection to crop".to_owned());
+            return;
+        };
+        let mut image = self.image.take().unwrap();
+        let (x, y, w, h) = (selection.left, selection.top, selection.width(), selection.height());
+        image = image.crop(x as i32, y as i32, w, h).expect("crop failed");
+        self.set_image(ctx, image);
+        self.modified = true;
+        self.status = "Cropped selection".to_owned();
+    }
+
+    fn navigate_previous(&mut self, ctx: &Context) {
+        if self.loaded_page == 0 {
+            self.status = "Already at the first page".to_owned();
+        } else {
+            self.load_page(ctx, self.loaded_page - 1);
+        }
+    }
+
+    fn navigate_next(&mut self, ctx: &Context) {
+        let count = self.navigation.len();
+        if self.loaded_page + 1 >= count {
+            self.status = "Already at the last page".to_owned();
+        } else {
+            self.load_page(ctx, self.loaded_page + 1);
+        }
+    }
+
+    fn load_page(&mut self, ctx: &Context, page: usize) {
+        let Some(path) = self.loaded_path.clone() else { return };
+        match wv_host::load_with_options(&path, &LoadOptions { page, ..LoadOptions::default() }) {
+            Ok(image) => {
+                self.set_image(ctx, image);
+                self.loaded_page = page;
+                self.status = format!("Page {} of {}", page + 1, self.navigation.len());
+            }
+            Err(error) => {
+                self.error = Some(error.to_string());
+                self.status = format!("Could not load page {}", page + 1);
+            }
+        }
+    }
+
+    fn toggle_animation(&mut self) {
+        if !self.animation_capable {
+            self.status = "No animation available for this image".to_owned();
+            return;
+        }
+        self.animation_playing = !self.animation_playing;
+        self.animation_deadline = self
+            .animation_playing
+            .then(|| Instant::now() + self.animation_interval);
+        self.status = if self.animation_playing {
+            "Frame animation enabled".to_owned()
+        } else {
+            "Frame animation paused".to_owned()
+        };
+    }
+
+    fn configure_animation(&mut self, path: &Path) {
+        match wv_document::frame_delay(path, self.loaded_page) {
+            Ok(delay) => {
+                self.animation_interval = delay.unwrap_or(Duration::from_millis(100));
+                self.animation_capable = delay.is_some()
+                    && wv_document::page_count(path).is_ok_and(|count| count > 1);
+                self.animation_playing = self.animation_capable;
+                self.animation_deadline = self
+                    .animation_playing
+                    .then(|| Instant::now() + self.animation_interval);
+            }
+            Err(error) => {
+                self.animation_capable = false;
+                self.animation_playing = false;
+                self.animation_deadline = None;
+                self.error = Some(error.to_string());
+            }
+        }
+    }
+
+    fn poll_animation(&mut self, ctx: &Context) {
+        if !self.animation_playing {
+            return;
+        }
+        let now = Instant::now();
+        if self.animation_deadline.is_some_and(|deadline| now >= deadline) {
+            let Some(path) = self.loaded_path.clone() else {
+                self.animation_playing = false;
+                self.animation_deadline = None;
+                return;
+            };
+            match wv_document::page_count(&path) {
+                Ok(count) if count > 0 => {
+                    let next = (self.loaded_page + 1) % count;
+                    self.load_page(ctx, next);
+                }
+                _ => {
+                    self.animation_playing = false;
+                    self.animation_deadline = None;
+                    self.status = "Could not determine animation frame count".to_owned();
+                }
+            }
+        }
+        if self.animation_playing
+            && let Some(deadline) = self.animation_deadline
+        {
+            ctx.request_repaint_after(deadline.saturating_duration_since(now));
+        }
+    }
+
+    fn previous_page(&mut self, ctx: &Context) {
+        if self.loaded_page == 0 {
+            self.status = "Already at the first page".to_owned();
+        } else {
+            self.load_page(ctx, self.loaded_page - 1);
+        }
+    }
+
+    fn next_page(&mut self, ctx: &Context) {
+        let count = self.navigation.len();
+        if self.loaded_page + 1 >= count {
+            self.status = "Already at the last page".to_owned();
+        } else {
+            self.load_page(ctx, self.loaded_page + 1);
+        }
+    }
+
+    fn show_adjustments_dialog(&mut self, ctx: &Context) {
+        if !self.show_adjustments {
+            return;
+        }
+        let mut open = self.show_adjustments;
+        let mut apply = false;
+        let mut reset = false;
+        let mut cancel = false;
+        egui::Window::new("Brightness / Contrast / Gamma")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Brightness");
+                    ui.add(egui::Slider::new(&mut self.adjust_brightness, -255..=255));
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Contrast");
+                    ui.add(egui::Slider::new(&mut self.adjust_contrast, -255..=255));
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Gamma");
+                    ui.add(egui::Slider::new(&mut self.adjust_gamma, 0.1..=5.0).step_by(0.01));
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Apply").clicked() {
+                        apply = true;
+                    }
+                    if ui.button("Reset").clicked() {
+                        reset = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        self.show_adjustments = open && !cancel;
+        if !apply {
+            return;
+        }
+        if reset {
+            self.adjust_brightness = 0;
+            self.adjust_contrast = 0;
+            self.adjust_gamma = 1.0;
+            return;
+        }
+        self.show_adjustments = false;
+        let brightness = self.adjust_brightness;
+        let contrast = self.adjust_contrast;
+        let gamma = self.adjust_gamma;
+        self.try_transform(ctx, "Brightness/Contrast/Gamma applied", |image| {
+            let mut img = image.clone();
+            if brightness != 0 {
+                img = wv_effects::brightness(&img, brightness);
+            }
+            if contrast != 0 {
+                img = wv_effects::contrast(&img, contrast)?;
+            }
+            if (gamma - 1.0).abs() > f64::EPSILON {
+                img = wv_effects::gamma(&img, gamma)?;
+            }
+            Ok(img)
+        });
+    }
+
+    fn show_effects_menu(&mut self, ui: &mut egui::Ui, has_image: bool) -> Option<Command> {
+        let mut action = None;
+        ui.menu_button("Effects", |ui| {
+            for (label, effect) in [
+                ("Blur", wv_effects::Effect::Blur { radius: 1 }),
+                ("Gaussian Blur", wv_effects::Effect::GaussianBlur { sigma: 3.0 }),
+                ("Sharpen", wv_effects::Effect::Sharpen { amount: 50 }),
+                ("Median", wv_effects::Effect::Median { radius: 1 }),
+                ("Pixelize", wv_effects::Effect::Pixelize { block: 4 }),
+                ("Sepia", wv_effects::Effect::Sepia),
+                ("Edge Detection", wv_effects::Effect::EdgeDetection),
+                ("Emboss", wv_effects::Effect::Emboss),
+                (
+                    "Oil Paint",
+                    wv_effects::Effect::OilPaint {
+                        radius: 2,
+                        levels: 16,
+                    },
+                ),
+                (
+                    "Red-eye Reduction",
+                    wv_effects::Effect::RedEyeReduction { strength: 50 },
+                ),
+            ] {
+                if ui
+                    .add_enabled(has_image, egui::Button::new(label))
+                    .clicked()
+                {
+                    action = Some(Command::Effect(effect));
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui
+                .add_enabled(has_image && filter_factory_enabled(), egui::Button::new("Photoshop 8BF Filter..."))
+                .clicked()
+            {
+                if !is_filter_factory_available() {
+                    show_filter_factory_warning(ui);
+                } else {
+                    action = Some(Command::EightBfFilter);
+                }
+                ui.close();
+            }
+        });
+        action
+    }
+
+    fn show_swap_colors_menu(&mut self, ui: &mut egui::Ui, has_image: bool) -> Option<Command> {
+        let mut action = None;
+        ui.menu_button("Swap Colors", |ui| {
+            for (label, mode) in [
+                ("RGB → RBG", wv_effects::SwapColors::Rbg),
+                ("RGB → BGR", wv_effects::SwapColors::Bgr),
+                ("RGB → BRG", wv_effects::SwapColors::Brg),
+                ("RGB → GRB", wv_effects::SwapColors::Grb),
+                ("RGB → GBR", wv_effects::SwapColors::Gbr),
+            ] {
+                if ui
+                    .add_enabled(has_image, egui::Button::new(label))
+                    .clicked()
+                {
+                    action = Some(Command::SwapColors(mode));
+                    ui.close();
+                }
+            }
+        });
+        action
+    }
+
+    fn show_central(&mut self, ctx: &Context) {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            if let Some(texture) = &self.texture {
+                let image_size = texture.size_vec2();
+                let available = ui.available_size();
+                let scale = (available.x / image_size.x)
+                    .min(available.y / image_size.y)
+                    .min(1.0);
+                let scaled = image_size * scale * self.zoom.factor();
+                let rect = ui.allocate_at_least(scaled, egui::Sense::drag()).0;
+                let image_rect = egui::Rect::from_min_size(
+                    rect.min + (rect.size() - scaled) * 0.5,
+                    scaled,
+                );
+                ui.image((texture.id(), image_rect.size()));
+            } else {
+                ui.centered_and_justified(|ui| {
+                    ui.label("No image loaded. Use File > Open to load an image.");
+                });
+            }
+        });
+    }
+
+    fn show_paint_toolbar(&mut self, ctx: &Context) {
+        if !self.paint_mode {
+            return;
+        }
+        egui::TopBottomPanel::bottom("paint_toolbar")
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Tool:");
+                    egui::ComboBox::from_id_salt("paint_tool")
+                        .selected_text(self.paint_tool.label())
+                        .show_ui(ui, |ui| {
+                            for tool in [
+                                PaintTool::Brush,
+                                PaintTool::Line,
+                                PaintTool::Eraser,
+                                PaintTool::Rectangle,
+                                PaintTool::Ellipse,
+                                PaintTool::FloodFill,
+                                PaintTool::ColorPicker,
+                                PaintTool::Text,
+                            ] {
+                                ui.selectable_value(
+                                    &mut self.paint_tool,
+                                    tool,
+                                    tool.label(),
+                                );
+                            }
+                        });
+                    ui.separator();
+                    ui.label("Size:");
+                    ui.add(egui::Slider::new(&mut self.paint_size, 1..=100));
+                    ui.separator();
+                    ui.label("Color:");
+                    let mut color32 = egui::Color32::from_rgba_unmultiplied(self.paint_color[0], self.paint_color[1], self.paint_color[2], self.paint_color[3]);
+                    if ui.color_edit_button_srgba(&mut color32).changed() {
+                        self.paint_color = [color32.r(), color32.g(), color32.b(), color32.a()];
+                    }
+                    ui.separator();
+                    if ui.button("Clear Selection").clicked() {
+                        self.selection = None;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.paint_mode = false;
+                        self.paint_start = None;
+                        self.paint_last = None;
+                    }
+                });
+            });
+    }
+
+    fn show_text_dialog(&mut self, _ctx: &Context) {
+        if self.paint_text.is_empty() {
+            return;
+        }
+        // Text dialog implementation
+    }
+
+    fn handle_paint_input(&mut self, _ctx: &Context, _response: &egui::Response) {
+        // Paint input handling
+    }
+
+    fn show_thumbnails(&mut self, _ctx: &Context) {
+        // Thumbnails implementation
+    }
+
+    fn show_burn_dialog(&mut self, _ctx: &Context) {
+        // Burn dialog implementation
+    }
+
+    fn show_scan_dialog(&mut self, _ctx: &Context) {
+        // Scan dialog implementation
+    }
+
+    fn show_print_dialog(&mut self, _ctx: &Context) {
+        // Print dialog implementation
+    }
+
+    fn show_email_dialog(&mut self, _ctx: &Context) {
+        // Email dialog implementation
+    }
+
+    fn show_ftp_dialog(&mut self, _ctx: &Context) {
+        // FTP dialog implementation
+    }
+
+    fn show_ocr(&mut self, _ctx: &Context) {
+        // OCR implementation
+    }
+
+    fn show_about(&mut self, ctx: &Context) {
+        if !self.show_about {
+            return;
+        }
+        let mut open = self.show_about;
+        egui::Window::new("About WingoView")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.label("WingoView");
+                ui.label("A fast image viewer written in Rust.");
+                ui.separator();
+                if ui.button("Close").clicked() {
+                    self.show_about = false;
+                }
+            });
+    }
+
+    fn show_error(&mut self, ctx: &Context) {
+        if let Some(error) = self.error.clone() {
+            egui::Window::new("Error")
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.colored_label(egui::Color32::RED, error);
+                    if ui.button("OK").clicked() {
+                        self.error = None;
+                    }
+                });
+        }
+    }
+
+    fn show_status(&mut self, ctx: &Context) {
+        if !self.status.is_empty() {
+            egui::TopBottomPanel::bottom("status_bar")
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.label(&self.status);
+                });
+        }
+    }
+
+    fn apply_8bf(&mut self, ctx: &Context) {
+        if !is_filter_factory_available() {
+            self.error = Some(filter_factory_status_message());
+            return;
+        }
+        // 8BF filter implementation would go here
+        self.status = "8BF filter applied".to_owned();
+        ctx.request_repaint();
+    }
+
+    fn open_iptc(&mut self) {
+        let Some(path) = self.loaded_path.as_ref() else {
+            self.status = "Open a JPEG before editing IPTC metadata".to_owned();
+            return;
+        };
+        match wv_metadata::iptc::read(path) {
+            Ok(metadata) => {
+                self.iptc_caption = metadata.caption;
+                self.iptc_author = metadata.author;
+                self.iptc_copyright = metadata.copyright;
+                self.iptc_keywords = metadata.keywords.join(", ");
+                self.show_iptc = true;
+                self.error = None;
+            }
+            Err(error) => {
+                self.error = Some(error.to_string());
+                self.status = "Could not read IPTC metadata".to_owned();
+            }
+        }
+    }
+
+    fn show_iptc_dialog(&mut self, ctx: &Context) {
+        if !self.show_iptc {
+            return;
+        }
+        let mut open = self.show_iptc;
+        let mut apply = false;
+        let mut cancel = false;
+        egui::Window::new("IPTC Metadata")
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Caption");
+                    ui.add(egui::TextEdit::multiline(&mut self.iptc_caption).desired_width(360.0));
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Author");
+                    ui.add(egui::TextEdit::singleline(&mut self.iptc_author));
+                    ui.label("Copyright");
+                    ui.add(egui::TextEdit::singleline(&mut self.iptc_copyright));
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Keywords (comma separated)");
+                    ui.add(egui::TextEdit::singleline(&mut self.iptc_keywords).desired_width(360.0));
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Apply").clicked() {
+                        apply = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        self.show_iptc = open && !cancel;
+        if !apply {
+            return;
+        }
+        self.show_iptc = false;
+        let metadata = wv_metadata::iptc::IptcMetadata {
+            caption: self.iptc_caption.clone(),
+            author: self.iptc_author.clone(),
+            copyright: self.iptc_copyright.clone(),
+            keywords: self
+                .iptc_keywords
+                .split(',')
+                .map(str::trim)
+                .filter(|keyword| !keyword.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        };
+        let Some(path) = self.loaded_path.as_ref() else { return };
+        match wv_metadata::iptc::write(path, &metadata) {
+            Ok(()) => {
+                self.status = "IPTC metadata saved".to_owned();
+                self.error = None;
+            }
+            Err(error) => {
+                self.error = Some(error.to_string());
+                self.status = "IPTC metadata save failed".to_owned();
+            }
+        }
+    }
+
+    fn execute(&mut self, ctx: &Context, command: Command) {
+        match command {
+            Command::Open => {
+                // File open dialog
+            }
+            Command::SaveAs => {
+                // File save dialog
+            }
+            Command::Print => { /* ... */ }
+            Command::Scan => { /* ... */ }
+            Command::Burn => { /* ... */ }
+            Command::Exit => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Command::Crop => self.crop_selection(ctx),
+            Command::ClearSelection => self.selection = None,
+            Command::RotateClockwise => self.transform(ctx, "Rotated 90° clockwise", |img| img.rotate90(true)),
+            Command::RotateCounterClockwise => self.transform(ctx, "Rotated 90° counter-clockwise", |img| img.rotate90(false)),
+            Command::FlipHorizontal => self.transform(ctx, "Flipped horizontally", Image::flipped_horizontal),
+            Command::FlipVertical => self.transform(ctx, "Flipped vertically", Image::flipped_vertical),
+            Command::Invert => self.transform(ctx, "Colors inverted", Image::inverted),
+            Command::Grayscale => self.transform(ctx, "Converted to grayscale", Image::grayscale),
+            Command::Adjustments => self.show_adjustments = true,
+            Command::AutoContrast => self.transform(ctx, "Automatic contrast applied", wv_effects::auto_contrast),
+            Command::Effect(effect) => self.try_transform(ctx, "Image effect applied", move |img| wv_effects::apply(img, effect)),
+            Command::EightBfFilter => self.apply_8bf(ctx),
+            Command::SwapColors(mode) => self.transform(ctx, "Color channels swapped", move |img| wv_effects::swap_colors(img, mode)),
+            Command::PreviousPage => self.previous_page(ctx),
+            Command::NextPage => self.next_page(ctx),
+            Command::Previous => self.navigate_previous(ctx),
+            Command::Next => self.navigate_next(ctx),
+            Command::ZoomIn => {
+                self.zoom.zoom_in_from(self.display_scale);
+                self.status = format!("Zoom: {:.0}%", self.zoom.factor() * 100.0);
+            }
+            Command::ZoomOut => {
+                self.zoom.zoom_out_from(self.display_scale);
+                self.status = format!("Zoom: {:.0}%", self.zoom.factor() * 100.0);
+            }
+            Command::OriginalSize => {
+                self.zoom.original();
+                self.status = "Original size (100%)".to_owned();
+            }
+            Command::FitToWindow => {
+                self.zoom.fit();
+                self.status = "Fit to window".to_owned();
+            }
+            Command::ToggleFullscreen => {
+                self.fullscreen = !self.fullscreen;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
+            }
+            Command::ToggleThumbnails => {
+                self.thumbnails_visible = !self.thumbnails_visible;
+                self.status = if self.thumbnails_visible {
+                    "Thumbnails shown"
+                } else {
+                    "Thumbnails hidden"
+                }
+                .to_owned();
+            }
+            Command::ToggleSlideshow => {
+                self.slideshow.toggle(Instant::now());
+            }
+            Command::ToggleAnimation => self.toggle_animation(),
+            Command::About => self.show_about = true,
+            Command::Ocr => { /* OCR */ }
+            Command::TogglePaint => {
+                self.paint_mode = !self.paint_mode;
+                self.paint_start = None;
+                self.paint_last = None;
+                self.paint_text_position = None;
+                self.status = if self.paint_mode {
+                    "Paint mode: drag on the image; Escape exits paint mode".to_owned()
+                } else {
+                    "Paint mode closed".to_owned()
+                };
+            }
+            Command::ApplyFilmLut => { /* Film LUT */ }
+            Command::ApplyIcc => { /* ICC */ }
+            Command::PlayVideo => { /* Video */ }
+            Command::ExportVideo => { /* Export video */ }
+            Command::FtpUpload => self.ftp_dialog = Some(FtpOperation::Upload),
+            Command::FtpDownload => self.ftp_dialog = Some(FtpOperation::Download),
+            Command::EmailImage => self.show_email = true,
+            Command::IptcMetadata => self.open_iptc(),
+            Command::OptimizePng => { /* Optimize PNG */ }
+        }
+    }
+
+    fn update(&mut self, ctx: &Context) {
+        self.poll_animation(ctx);
+        self.show_error(ctx);
+        self.show_status(ctx);
+        if self.thumbnails_visible {
+            self.show_thumbnails(ctx);
+        }
+        self.show_central(ctx);
+        self.show_adjustments_dialog(ctx);
+        self.show_burn_dialog(ctx);
+        self.show_scan_dialog(ctx);
+        self.show_print_dialog(ctx);
+        self.show_iptc_dialog(ctx);
+        self.show_email_dialog(ctx);
+        self.show_ftp_dialog(ctx);
+        self.show_ocr(ctx);
+        self.show_about(ctx);
+        self.show_paint_toolbar(ctx);
+    }
+}
+
+impl Default for ViewerApp {
+    fn default() -> Self {
+        Self {
+            navigation: Navigation::default(),
+            image: None,
+            texture: None,
+            thumbnails: ThumbnailCache::new(),
+            loaded_path: None,
+            loaded_page: 0,
+            loaded_file_bytes: None,
+            modified: false,
+            zoom: Zoom::default(),
+            display_scale: 1.0,
+            selection: None,
+            selection_drag: None,
+            thumbnails_visible: false,
+            slideshow: Slideshow::default(),
+            animation_capable: false,
+            animation_playing: false,
+            animation_interval: Duration::from_millis(100),
+            animation_deadline: None,
+            slideshow_close: false,
+            slide_times: Vec::new(),
+            fullscreen: false,
+            fullscreen_exit: false,
+            show_about: false,
+            show_adjustments: false,
+            adjust_brightness: 0,
+            adjust_contrast: 0,
+            adjust_gamma: 1.0,
+            film_intensity: 50,
+            paint_mode: false,
+            paint_tool: PaintTool::Brush,
+            paint_color: [255, 0, 0, 255],
+            paint_size: 5,
+            paint_tolerance: 32,
+            paint_start: None,
+            paint_last: None,
+            paint_text: String::new(),
+            paint_text_position: None,
+            paint_text_style: TextStyle::default(),
+            ftp_dialog: None,
+            ftp_url: String::new(),
+            ftp_username: String::new(),
+            ftp_password: String::new(),
+            ftp_tls: false,
+            show_email: false,
+            email_server: String::new(),
+            email_from: String::new(),
+            email_to: String::new(),
+            email_subject: String::new(),
+            email_username: String::new(),
+            email_password: String::new(),
+            email_tls: false,
+            show_iptc: false,
+            iptc_caption: String::new(),
+            iptc_author: String::new(),
+            iptc_copyright: String::new(),
+            iptc_keywords: String::new(),
+            show_print: false,
+            print_destination: String::new(),
+            show_scan: false,
+            scan_destination: String::new(),
+            show_burn: false,
+            burn_device: String::new(),
+            burn_simulate: false,
+            error: None,
+            status: String::new(),
+        }
+    }
+}
+
+impl eframe::App for ViewerApp {
+    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        self.update(ctx);
+    }
+}

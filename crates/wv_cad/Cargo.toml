@@ -1,0 +1,18 @@
+[package]
+name = "wv_cad"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+legacy-export = []
+
+[dependencies]
+wv_core.workspace = true
+wv_plugin_api.workspace = true
+wv_paint.workspace = true
+dxf = "0.6.2"
+egui = { version = "0.32", default-features = false, features = ["default_fonts"] }

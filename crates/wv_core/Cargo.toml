@@ -1,0 +1,9 @@
+[package]
+name = "wv_core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+image.workspace = true
+thiserror.workspace = true

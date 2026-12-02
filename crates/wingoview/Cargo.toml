@@ -1,0 +1,19 @@
+[package]
+name = "wingoview"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+wv_core.workspace = true
+wv_host.workspace = true
+wv_document.workspace = true
+wv_metadata.workspace = true
+wv_jpeg.workspace = true
+wv_capture.workspace = true
+wv_slideshow.workspace = true
+wv_plugin_api.workspace = true
+wv_formats.workspace = true
+wv_effects.workspace = true
+wv_gui.workspace = true
+glob.workspace = true

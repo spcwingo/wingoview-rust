@@ -1,0 +1,100 @@
+[workspace]
+members = [
+    "crates/wv_core",
+    "crates/wv_plugin_api",
+    "crates/wv_formats",
+    "crates/wv_effects",
+    "crates/wv_8bf",
+    "crates/wv_host",
+    "crates/wv_document",
+    "crates/wv_apng",
+    "crates/wv_metadata",
+    "crates/wv_ocr",
+    "crates/wv_jpeg",
+    "crates/wv_optipng",
+    "crates/wv_capture",
+    "crates/wv_jxl",
+    "crates/wv_jpeg2000",
+    "crates/wv_xcf",
+    "crates/wv_dicom",
+    "crates/wv_mng",
+    "crates/wv_pdf",
+    "crates/wv_postscript",
+    "crates/wv_djvu",
+    "crates/wv_flif",
+    "crates/wv_jpegls",
+    "crates/wv_hdp",
+    "crates/wv_wsq",
+    "crates/wv_lcms",
+    "crates/wv_video",
+    "crates/wv_paint",
+    "crates/wv_camraw",
+    "crates/wv_ftp",
+    "crates/wv_email",
+    "crates/wv_slideshow",
+    "crates/wv_filmsim",
+    "crates/wv_print",
+    "crates/wv_scan",
+    "crates/wv_burning",
+    "crates/wv_cad",
+    "crates/wv_svg",
+    "crates/wv_gui",
+    "crates/wingoview",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+wv_core = { path = "crates/wv_core" }
+wv_plugin_api = { path = "crates/wv_plugin_api" }
+wv_formats = { path = "crates/wv_formats" }
+wv_effects = { path = "crates/wv_effects" }
+wv_8bf = { path = "crates/wv_8bf" }
+wv_host = { path = "crates/wv_host" }
+wv_document = { path = "crates/wv_document" }
+wv_apng = { path = "crates/wv_apng" }
+wv_metadata = { path = "crates/wv_metadata" }
+wv_ocr = { path = "crates/wv_ocr" }
+wv_jpeg = { path = "crates/wv_jpeg" }
+wv_optipng = { path = "crates/wv_optipng" }
+wv_capture = { path = "crates/wv_capture" }
+wv_jxl = { path = "crates/wv_jxl" }
+wv_jpeg2000 = { path = "crates/wv_jpeg2000" }
+wv_xcf = { path = "crates/wv_xcf" }
+wv_dicom = { path = "crates/wv_dicom" }
+wv_mng = { path = "crates/wv_mng" }
+wv_pdf = { path = "crates/wv_pdf" }
+wv_postscript = { path = "crates/wv_postscript" }
+wv_djvu = { path = "crates/wv_djvu" }
+wv_flif = { path = "crates/wv_flif" }
+wv_jpegls = { path = "crates/wv_jpegls" }
+wv_hdp = { path = "crates/wv_hdp" }
+wv_wsq = { path = "crates/wv_wsq" }
+wv_lcms = { path = "crates/wv_lcms" }
+wv_video = { path = "crates/wv_video" }
+wv_paint = { path = "crates/wv_paint" }
+wv_camraw = { path = "crates/wv_camraw" }
+wv_ftp = { path = "crates/wv_ftp" }
+wv_email = { path = "crates/wv_email" }
+wv_slideshow = { path = "crates/wv_slideshow" }
+wv_filmsim = { path = "crates/wv_filmsim" }
+wv_print = { path = "crates/wv_print" }
+wv_scan = { path = "crates/wv_scan" }
+wv_burning = { path = "crates/wv_burning" }
+wv_cad = { path = "crates/wv_cad" }
+wv_svg = { path = "crates/wv_svg" }
+wv_gui = { path = "crates/wv_gui" }
+image = { version = "0.25", default-features = false, features = ["avif", "bmp", "dds", "exr", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"] }
+thiserror = "2"
+eframe = "0.32"
+rfd = "0.15"
+glob = "0.3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

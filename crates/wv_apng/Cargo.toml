@@ -1,0 +1,10 @@
+[package]
+name = "wv_apng"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+wv_core.workspace = true
+image.workspace = true
+crc32fast = "1"
