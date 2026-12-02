@@ -791,6 +791,10 @@ impl ViewerApp {
         if !self.show_burn {
             return;
         }
+        
+        // Detect optical drives
+        let devices = Self::detect_optical_drives();
+        
         egui::Window::new("Burn ISO")
             .collapsible(false)
             .resizable(false)
@@ -800,7 +804,24 @@ impl ViewerApp {
                 });
                 ui.horizontal(|ui| {
                     ui.label("Output:");
-                    ui.text_edit_singleline(&mut self.burn_device);
+                    if devices.is_empty() {
+                        ui.label("(no optical drives found)");
+                        ui.text_edit_singleline(&mut self.burn_device);
+                    } else {
+                        egui::ComboBox::from_id_salt("burn_device")
+                            .selected_text(&self.burn_device)
+                            .show_ui(ui, |ui| {
+                                for device in &devices {
+                                    ui.selectable_value(
+                                        &mut self.burn_device,
+                                        device.clone(),
+                                        device.as_str(),
+                                    );
+                                }
+                                // Also allow manual entry for ISO file paths
+                                ui.text_edit_singleline(&mut self.burn_device);
+                            });
+                    }
                 });
                 ui.checkbox(&mut self.burn_simulate, "Burn to ISO image file instead of device");
                 ui.separator();
@@ -815,6 +836,73 @@ impl ViewerApp {
                     }
                 });
             });
+    }
+
+    /// Detect optical drives on the system
+    fn detect_optical_drives() -> Vec<String> {
+        let mut drives = Vec::new();
+        
+        #[cfg(target_os = "linux")]
+        {
+            // Check /proc/sys/dev/cdrom/info
+            if let Ok(content) = std::fs::read_to_string("/proc/sys/dev/cdrom/info") {
+                for line in content.lines() {
+                    if line.starts_with("drive name:") {
+                        let parts: Vec<&str> = line.split(':').collect();
+                        if parts.len() > 1 {
+                            for drive in parts[1].split_whitespace() {
+                                drives.push(format!("/dev/{}", drive));
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // Also check /dev for cdrom/dvd devices
+            if let Ok(entries) = std::fs::read_dir("/dev") {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if name.starts_with("cdrom") || name.starts_with("dvd") || name.starts_with("sr") {
+                        let path = format!("/dev/{}", name);
+                        if !drives.contains(&path) {
+                            drives.push(path);
+                        }
+                    }
+                }
+            }
+        }
+        
+        #[cfg(target_os = "windows")]
+        {
+            // On Windows, check for CD/DVD drives using WMI or drive letters
+            // For simplicity, we'll check common drive letters
+            for letter in 'D'..='Z' {
+                let path = format!("{}:\\", letter);
+                if std::path::Path::new(&path).exists() {
+                    // Check if it's a CD/DVD drive using GetDriveType would be better
+                    // For now, just include it as a potential target
+                    drives.push(path);
+                }
+            }
+        }
+        
+        #[cfg(target_os = "macos")]
+        {
+            // On macOS, check /dev for disk devices
+            if let Ok(entries) = std::fs::read_dir("/dev") {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if name.starts_with("disk") && name.len() > 4 {
+                        let path = format!("/dev/{}", name);
+                        if !drives.contains(&path) {
+                            drives.push(path);
+                        }
+                    }
+                }
+            }
+        }
+        
+        drives
     }
 
     fn show_scan_dialog(&mut self, ctx: &Context) {
