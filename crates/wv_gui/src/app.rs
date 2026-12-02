@@ -942,8 +942,218 @@ impl ViewerApp {
             Command::OptimizePng => { /* Optimize PNG */ }
         }
     }
+    fn show_menu_bar(&mut self, ctx: &Context) {
+        egui::TopBottomPanel::top("menu_bar").show(ctx, |ui| {
+            egui::menu::bar(ui, |ui| {
+                let has_image = self.image.is_some();
+                
+                // File menu
+                ui.menu_button("File", |ui| {
+                    if ui.button("Open...").clicked() {
+                        self.execute(ctx, Command::Open);
+                        ui.close_menu();
+                    }
+                    if ui.button("Save As...").clicked() {
+                        self.execute(ctx, Command::SaveAs);
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("Print...").clicked() {
+                        self.execute(ctx, Command::Print);
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("Scan...").clicked() {
+                        self.execute(ctx, Command::Scan);
+                        ui.close_menu();
+                    }
+                    if ui.button("Burn...").clicked() {
+                        self.execute(ctx, Command::Burn);
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("Exit").clicked() {
+                        self.execute(ctx, Command::Exit);
+                        ui.close_menu();
+                    }
+                });
+
+                // Edit menu
+                ui.menu_button("Edit", |ui| {
+                    if ui.add_enabled(has_image, egui::Button::new("Undo")).clicked() {
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Redo")).clicked() {
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.add_enabled(has_image, egui::Button::new("Crop")).clicked() {
+                        self.execute(ctx, Command::Crop);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Clear Selection")).clicked() {
+                        self.execute(ctx, Command::ClearSelection);
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.add_enabled(has_image, egui::Button::new("Rotate Clockwise")).clicked() {
+                        self.execute(ctx, Command::RotateClockwise);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Rotate Counter-Clockwise")).clicked() {
+                        self.execute(ctx, Command::RotateCounterClockwise);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Flip Horizontal")).clicked() {
+                        self.execute(ctx, Command::FlipHorizontal);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Flip Vertical")).clicked() {
+                        self.execute(ctx, Command::FlipVertical);
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.add_enabled(has_image, egui::Button::new("Invert Colors")).clicked() {
+                        self.execute(ctx, Command::Invert);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Grayscale")).clicked() {
+                        self.execute(ctx, Command::Grayscale);
+                        ui.close_menu();
+                    }
+                });
+
+                // View menu
+                ui.menu_button("View", |ui| {
+                    if ui.add_enabled(has_image, egui::Button::new("Zoom In")).clicked() {
+                        self.execute(ctx, Command::ZoomIn);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Zoom Out")).clicked() {
+                        self.execute(ctx, Command::ZoomOut);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Original Size")).clicked() {
+                        self.execute(ctx, Command::OriginalSize);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Fit to Window")).clicked() {
+                        self.execute(ctx, Command::FitToWindow);
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("Fullscreen").clicked() {
+                        self.execute(ctx, Command::ToggleFullscreen);
+                        ui.close_menu();
+                    }
+                    if ui.button("Thumbnails").clicked() {
+                        self.execute(ctx, Command::ToggleThumbnails);
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.add_enabled(has_image, egui::Button::new("Previous")).clicked() {
+                        self.execute(ctx, Command::Previous);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Next")).clicked() {
+                        self.execute(ctx, Command::Next);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Previous Page")).clicked() {
+                        self.execute(ctx, Command::PreviousPage);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Next Page")).clicked() {
+                        self.execute(ctx, Command::NextPage);
+                        ui.close_menu();
+                    }
+                });
+
+                // Image menu
+                ui.menu_button("Image", |ui| {
+                    if ui.add_enabled(has_image, egui::Button::new("Adjustments...")).clicked() {
+                        self.execute(ctx, Command::Adjustments);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Auto Contrast")).clicked() {
+                        self.execute(ctx, Command::AutoContrast);
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    self.show_effects_menu(ui, has_image);
+                    ui.separator();
+                    self.show_swap_colors_menu(ui, has_image);
+                    ui.separator();
+                    if ui.add_enabled(has_image, egui::Button::new("Photoshop 8BF Filter...")).clicked() {
+                        if !crate::filter_factory::is_filter_factory_available() {
+                            crate::filter_factory::show_filter_factory_warning(ui);
+                        } else {
+                            self.execute(ctx, Command::EightBfFilter);
+                        }
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.add_enabled(has_image, egui::Button::new("Apply Film LUT...")).clicked() {
+                        self.execute(ctx, Command::ApplyFilmLut);
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(has_image, egui::Button::new("Apply ICC Profile...")).clicked() {
+                        self.execute(ctx, Command::ApplyIcc);
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.add_enabled(has_image, egui::Button::new("Optimize PNG...")).clicked() {
+                        self.execute(ctx, Command::OptimizePng);
+                        ui.close_menu();
+                    }
+                });
+
+                // Options menu
+                ui.menu_button("Options", |ui| {
+                    if ui.button("Paint Mode").clicked() {
+                        self.execute(ctx, Command::TogglePaint);
+                        ui.close_menu();
+                    }
+                    if ui.button("Slideshow").clicked() {
+                        self.execute(ctx, Command::ToggleSlideshow);
+                        ui.close_menu();
+                    }
+                    if ui.button("OCR (F9)").clicked() {
+                        self.execute(ctx, Command::Ocr);
+                        ui.close_menu();
+                    }
+                    if ui.button("FTP Upload...").clicked() {
+                        self.execute(ctx, Command::FtpUpload);
+                        ui.close_menu();
+                    }
+                    if ui.button("FTP Download...").clicked() {
+                        self.execute(ctx, Command::FtpDownload);
+                        ui.close_menu();
+                    }
+                    if ui.button("Email Image...").clicked() {
+                        self.execute(ctx, Command::EmailImage);
+                        ui.close_menu();
+                    }
+                    if ui.button("IPTC Metadata...").clicked() {
+                        self.execute(ctx, Command::IptcMetadata);
+                        ui.close_menu();
+                    }
+                });
+
+                // Help menu
+                ui.menu_button("Help", |ui| {
+                    if ui.button("About WingoView").clicked() {
+                        self.execute(ctx, Command::About);
+                        ui.close_menu();
+                    }
+                });
+            });
+        });
+    }
+
 
     fn update(&mut self, ctx: &Context) {
+        self.show_menu_bar(ctx);
         self.poll_animation(ctx);
         self.show_error(ctx);
         self.show_status(ctx);
