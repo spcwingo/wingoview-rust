@@ -677,8 +677,7 @@ impl ViewerApp {
         action
     }
 
-    fn show_swap_colors_menu(&mut self, ui: &mut egui::Ui, has_image: bool) -> Option<Command> {
-        let mut action = None;
+    fn show_swap_colors_menu(&mut self, ui: &mut egui::Ui, has_image: bool) {
         ui.menu_button("Swap Colors", |ui| {
             for (label, mode) in [
                 ("RGB → RBG", wv_effects::SwapColors::Rbg),
@@ -691,12 +690,11 @@ impl ViewerApp {
                     .add_enabled(has_image, egui::Button::new(label))
                     .clicked()
                 {
-                    action = Some(Command::SwapColors(mode));
+                    self.execute(ui.ctx(), Command::SwapColors(mode));
                     ui.close();
                 }
             }
         });
-        action
     }
 
     fn show_central(&mut self, ctx: &Context) {
