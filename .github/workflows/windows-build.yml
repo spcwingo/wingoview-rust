@@ -15,7 +15,6 @@ jobs:
     timeout-minutes: 90
 
     env:
-      # Add mingw paths to PATH for all steps
       PATH: "C:\\ProgramData\\chocolatey\\lib\\mingw\\tools\\install\\mingw64\\bin;C:\\ProgramData\\chocolatey\\lib\\mingw\\tools\\install\\mingw32\\bin;${{ env.PATH }}"
 
     steps:
