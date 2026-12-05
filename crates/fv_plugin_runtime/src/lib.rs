@@ -9,6 +9,7 @@ mod math;
 mod memory;
 mod random;
 mod rect;
+mod filter_factory;
 mod scalar;
 
 /// Signed 16.16 fixed-point ratio with the original divide-by-zero behavior.

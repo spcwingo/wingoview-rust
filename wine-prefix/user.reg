@@ -647,8 +647,8 @@ WINE REGISTRY Version 2
 [Software\\Wine\\FileOpenAssociations] 1796487140
 #time=1dd84d367c5d980
 
-[Software\\Wine\\Fonts] 1796487137
-#time=1dd84d365cec8f8
+[Software\\Wine\\Fonts] 1796490035
+#time=1dd84da250e77a8
 "Codepages"="1252,437"
 "LogPixels"=dword:00000060
 
