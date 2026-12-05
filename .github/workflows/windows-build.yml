@@ -24,6 +24,9 @@ jobs:
           $out = "C:\mingw.7z"
           Invoke-WebRequest -Uri $url -OutFile $out
           7z x $out -oC:\mingw -y
+          # List the extracted structure
+          Get-ChildItem C:\mingw
+          Get-ChildItem C:\mingw\mingw64\bin | Where-Object { $_.Name -like "*i686*" -or $_.Name -like "*mingw32*" }
           echo "C:\mingw\mingw64\bin" >> $GITHUB_PATH
 
       - name: Build Windows executable
