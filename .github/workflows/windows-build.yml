@@ -18,9 +18,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install mingw-w64
+      - name: Install mingw-w64 (both 32 and 64 bit)
         run: |
-          choco install mingw -y --version 12.2.0
+          # Install both 32-bit and 64-bit mingw via chocolatey
+          choco install mingw -y --version 12.2.0 --params "/installArgs:'/COMPONENTS=mingw32,mingw64'"
 
       - name: Find mingw paths
         id: mingw
@@ -34,8 +35,8 @@ jobs:
 
       - name: Add mingw to PATH
         run: |
-          echo "${{ steps.mingw.outputs.mingw32 }}" >> $GITHUB_PATH
-          echo "${{ steps.mingw.outputs.mingw64 }}" >> $GITHUB_PATH
+          if ("${{ steps.mingw.outputs.mingw32 }}" -ne "") { echo "${{ steps.mingw.outputs.mingw32 }}" >> $GITHUB_PATH }
+          if ("${{ steps.mingw.outputs.mingw64 }}" -ne "") { echo "${{ steps.mingw.outputs.mingw64 }}" >> $GITHUB_PATH }
 
       - name: Build Windows executable
         shell: cmd
