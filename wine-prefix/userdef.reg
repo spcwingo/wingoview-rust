@@ -1,7 +1,0 @@
-WINE REGISTRY Version 2
-;; Default user registry
-
-[Software\\Wine\\DllOverrides]
-"msvcrt"="native,builtin"
-"msvcr100"="native,builtin"
-"msvcp100"="native,builtin"
