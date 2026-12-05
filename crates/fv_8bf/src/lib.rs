@@ -65,11 +65,35 @@ pub fn apply_filter(host: &Path, filter: &Path, input: &Path, output: &Path) -> 
 }
 
 #[cfg(not(windows))]
-pub fn apply_filter(_host: &Path, _filter: &Path, _input: &Path, _output: &Path) -> Result<()> {
+pub fn apply_filter(host: &Path, filter: &Path, input: &Path, output: &Path) -> Result<()> {
+    // Try to run via Wine if WINEPREFIX is set
+    if std::env::var("WINEPREFIX").is_ok() {
+        // Find wine binary
+        let wine = std::env::var("WINE").unwrap_or_else(|_| "wine".to_string());
+        let wine_path = Path::new(&wine);
+        // Find runner (fv_8bf.exe)
+        let runner = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.with_file_name("fv_8bf.exe").into_os_string().into_string().ok())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("fv_8bf.exe"));
+        
+        return crate::process::apply_filter_via_wine(
+            wine_path,
+            &runner,
+            host,
+            filter,
+            input,
+            output,
+        );
+    }
+    
     Err(Error::Unsupported(
-        "8BF filters require the Windows fv_8bf executable, directly or through Wine".into(),
+        "8BF filters require the Windows fv_8bf executable, directly or through Wine (set WINEPREFIX)".into(),
     ))
 }
+
+use std::path::PathBuf;
 
 pub fn run_from_args(arguments: impl IntoIterator<Item = OsString>) -> Result<()> {
     let arguments = arguments.into_iter().collect::<Vec<_>>();
