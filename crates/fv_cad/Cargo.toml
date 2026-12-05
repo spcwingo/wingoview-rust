@@ -1,0 +1,18 @@
+[package]
+name = "fv_cad"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+legacy-export = []
+
+[dependencies]
+fv_core.workspace = true
+fv_plugin_api.workspace = true
+fv_paint.workspace = true
+dxf = "0.6.2"
+egui = { version = "0.32", default-features = false, features = ["default_fonts"] }

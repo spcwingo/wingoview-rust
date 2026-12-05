@@ -1,0 +1,26 @@
+[package]
+name = "fv_host"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+fv_core.workspace = true
+fv_plugin_api.workspace = true
+fv_formats.workspace = true
+fv_svg.workspace = true
+fv_jxl.workspace = true
+fv_jpeg2000.workspace = true
+fv_xcf.workspace = true
+fv_dicom.workspace = true
+fv_mng.workspace = true
+fv_pdf.workspace = true
+fv_postscript.workspace = true
+fv_djvu.workspace = true
+fv_flif.workspace = true
+fv_jpegls.workspace = true
+fv_hdp.workspace = true
+fv_wsq.workspace = true
+fv_camraw.workspace = true
+fv_cad.workspace = true
+fv_document.workspace = true

@@ -1,4 +1,4 @@
-# WingoView
+# FreeView
 
 A working, tested milestone for an IrfanView 4.76.0.0 reconstruction in Rust. **This is not yet feature-complete IrfanView parity or a port of every plugin.** Unsupported operations return errors instead of reporting success.
 
@@ -6,19 +6,21 @@ A working, tested milestone for an IrfanView 4.76.0.0 reconstruction in Rust. **
 
 ```sh
 cargo build --release
-./target/release/wingoview [image-file]
+./target/release/freeview [image-file]
+./target/release/freeview --help
+./target/release/freeview --version
 ```
 
 Examples:
 
 ```sh
-./target/release/wingoview input.bmp /resize=(800,600) /aspectratio /resample /convert=output.png
-./target/release/wingoview input.bmp /convert=output.qoi
-./target/release/wingoview /multitif=(pages.tif,first.png,second.png)
-./target/release/wingoview /multipdf=(pages.pdf,first.png,second.png)
-./target/release/wingoview /panorama=(1,left.png,right.png) /convert=panorama.png
-./target/release/wingoview input.jpg /info=metadata.txt /fullinfo
-cargo run -p wv_slideshow --bin create -- target/release/wingoview slideshow.exe 3000 1 0 first.png second.png
+./target/release/freeview input.bmp /resize=(800,600) /aspectratio /resample /convert=output.png
+./target/release/freeview input.bmp /convert=output.qoi
+./target/release/freeview /multitif=(pages.tif,first.png,second.png)
+./target/release/freeview /multipdf=(pages.pdf,first.png,second.png)
+./target/release/freeview /panorama=(1,left.png,right.png) /convert=panorama.png
+./target/release/freeview input.jpg /info=metadata.txt /fullinfo
+cargo run -p fv_slideshow --bin create -- target/release/freeview slideshow.exe 3000 1 0 first.png second.png
 ```
 
 ## Implemented and verified
@@ -29,15 +31,16 @@ cargo run -p wv_slideshow --bin create -- target/release/wingoview slideshow.exe
 - Real multipage TIFF/PDF output, indexed TIFF/GIF/APNG/PDF/DjVu/MNG/DICOM navigation, timed GIF/APNG and simple MNG playback with pause/resume, panorama, contact sheets, lossless JPEG rotation, OptiPNG optimization, X11 capture, ICC color transforms, video probing/poster frames/export, and LibRaw camera decoding (DNG verified).
 - Standalone slideshow executables with embedded images, timing, fullscreen, and close-after-last options; the player extracts and runs them without external image paths.
 - PostScript/EPS rendering, WPG/Photo CD/JPM backends, and FFmpeg fallback for additional inputs. External fallback currently selects the first frame unless a codec exposes page selection.
-- EXIF/IPTC fields, JPEG COM, PNG text chunks, and metadata warnings in `/fullinfo` output; Unicode IPTC editing through the Options menu with unknown-dataset preservation; Tesseract OCR through the GUI Options menu or F9.
+- EXIF/IPTC fields, JPEG COM, PNG text chunks, and metadata warnings in `/fullinfo` output; Unicode IPTC editing through the Options menu with unknown-dataset preservation; Tesseract OCR with selectable language through the GUI Options menu or F9.
 - Windows `GetPlugInInfo`, `Read_QOI_W`, and `SaveQOI_W` compatibility exports. DIB conversion supports uncompressed 24-bit BGR and 32-bit BGRA buffers. The original plugin's paletted-alpha variant is not implemented.
+- Native `libfv_plugin_runtime.so` exports `FixRatio`, `FixMul`, `FixRound`, `FixSqrt`, `PackBits`, and `UnpackBits`, validated against reference vectors from the supplied Windows `Plugin.dll`. This is for newly compiled native plugins; existing Windows `.8bf` machine code still requires Wine/Windows or per-plugin porting.
 
 Codec boundaries are explicit: XCF currently handles normal source-over layers without masks; MNG handles embedded PNG streams with mode-1 FRAM delays, while other framing modes and composition chunks return errors; FLIF handles single-frame 8-bit images; JPEG XL animation, JPEG-LS interleaved scans, JPEG XR deep/CMYK formats, encrypted PDFs, and unavailable DICOM transfer syntaxes return errors. JPM support is a backend path, not a complete compound-document implementation.
 
 ## External runtime dependencies
 
 - FFmpeg/FFprobe/FFplay: fallback decoding, video inspection, playback, and selected encoders.
-- ImageMagick: WPG, Photo CD, and JPM backends, plus X11 screen capture (`import` and `xdotool`).
+- ImageMagick: WPG, Photo CD, JPM, and delegate-dependent ECW/MrSID decoding, plus X11 screen capture (`import` and `xdotool`).
 - Ghostscript: PostScript/EPS rendering and PDF append.
 - `jpegtran`: lossless JPEG rotation.
 - curl: FTP upload/download and SMTP email delivery; credentials are sent to curl through stdin rather than command-line arguments.
@@ -46,19 +49,22 @@ Codec boundaries are explicit: XCF currently handles normal source-over layers w
 - `xorriso`: ISO creation and real/simulated cdrecord burning; physical-drive writing is not covered by tests.
 - Tesseract and its language data: OCR.
 - LibRaw/libgomp: camera RAW decoding, forced to one OpenMP worker because LibRaw 0.22.3 crashed with multiple workers in this process.
-- Photoshop 8BF: the MIT `pspiHost` backend and a matching-architecture `wv_8bf.exe`; non-Windows hosts also use Wine and `winepath`. Place `wv_8bf.exe`, `pspiHost.dll`, and `libunwind.dll` together, or set `WV_8BF_RUNNER`, `WV_PSPIHOST_DLL`, and `WV_WINE`. The development bundle is under `target/i686-pc-windows-gnullvm/release/`.
+- Photoshop 8BF: the MIT `pspiHost` backend and a matching-architecture `fv_8bf.exe`; non-Windows hosts also use Wine and `winepath`. Place `fv_8bf.exe`, `pspiHost.dll`, and `libunwind.dll` together. The development bundle is under `target/i686-pc-windows-gnullvm/release/`.
 - Other implemented Rust codecs, image operations, TIFF/PDF output, and metadata parsing do not invoke those tools.
 
 ## Not yet implemented
 
-Full parity remains open for DWG, unsupported DXF entities, ECW/MrSID, legacy Filter Factory runtime dependencies, and complete Photoshop SuitePea/channel-port support. Only the DNG camera path is verified; other RAW models and the remaining original Paint/font/tool dialogs remain unverified or incomplete.
+Full parity remains open for DWG, unsupported DXF entities, native ECW/MrSID SDK integration, legacy Filter Factory runtime dependencies, and complete Photoshop SuitePea/channel-port support. Only the DNG camera path is verified; other RAW models and the remaining original Paint/font/tool dialogs remain unverified or incomplete.
 
 Animation timing for formats other than GIF, APNG, and simple embedded-PNG MNG streams, the original 76 dialog workflows, every command-line option, and every original plugin ABI are also incomplete. Backend support must not be interpreted as proof of equivalent coverage for these formats.
 
 ## Verification
 
+- `cargo fmt --all -- --check`
 - `cargo clippy --workspace --all-targets -- -D warnings`
-- `cargo test --workspace --no-fail-fast`: 200 tests across 84 suites
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`
+- `cargo test --workspace --no-fail-fast`: 218 tests across 86 suites
+- `cargo test --workspace --release`: 218 tests across 86 suites
 - Actual GUI slideshow timing/close, Sepia, brightness apply/reset/cancel, Adobe RGB conversion matching LittleCMS, brush/line/rectangle painting and styled text placement, and a 0.5-second 16×16 video export
 - Real LibRaw DNG decode (64×64) and host routing without generic TIFF decoding
 - Localhost FTP upload and SMTP delivery through their real GUI dialogs, with byte-identical payloads

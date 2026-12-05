@@ -1,45 +1,46 @@
 [workspace]
 members = [
-    "crates/wv_core",
-    "crates/wv_plugin_api",
-    "crates/wv_formats",
-    "crates/wv_effects",
-    "crates/wv_8bf",
-    "crates/wv_host",
-    "crates/wv_document",
-    "crates/wv_apng",
-    "crates/wv_metadata",
-    "crates/wv_ocr",
-    "crates/wv_jpeg",
-    "crates/wv_optipng",
-    "crates/wv_capture",
-    "crates/wv_jxl",
-    "crates/wv_jpeg2000",
-    "crates/wv_xcf",
-    "crates/wv_dicom",
-    "crates/wv_mng",
-    "crates/wv_pdf",
-    "crates/wv_postscript",
-    "crates/wv_djvu",
-    "crates/wv_flif",
-    "crates/wv_jpegls",
-    "crates/wv_hdp",
-    "crates/wv_wsq",
-    "crates/wv_lcms",
-    "crates/wv_video",
-    "crates/wv_paint",
-    "crates/wv_camraw",
-    "crates/wv_ftp",
-    "crates/wv_email",
-    "crates/wv_slideshow",
-    "crates/wv_filmsim",
-    "crates/wv_print",
-    "crates/wv_scan",
-    "crates/wv_burning",
-    "crates/wv_cad",
-    "crates/wv_svg",
-    "crates/wv_gui",
-    "crates/wingoview",
+    "crates/fv_core",
+    "crates/fv_plugin_api",
+    "crates/fv_formats",
+    "crates/fv_plugin_runtime",
+    "crates/fv_effects",
+    "crates/fv_8bf",
+    "crates/fv_host",
+    "crates/fv_document",
+    "crates/fv_apng",
+    "crates/fv_metadata",
+    "crates/fv_ocr",
+    "crates/fv_jpeg",
+    "crates/fv_optipng",
+    "crates/fv_capture",
+    "crates/fv_jxl",
+    "crates/fv_jpeg2000",
+    "crates/fv_xcf",
+    "crates/fv_dicom",
+    "crates/fv_mng",
+    "crates/fv_pdf",
+    "crates/fv_postscript",
+    "crates/fv_djvu",
+    "crates/fv_flif",
+    "crates/fv_jpegls",
+    "crates/fv_hdp",
+    "crates/fv_wsq",
+    "crates/fv_lcms",
+    "crates/fv_video",
+    "crates/fv_paint",
+    "crates/fv_camraw",
+    "crates/fv_ftp",
+    "crates/fv_email",
+    "crates/fv_slideshow",
+    "crates/fv_filmsim",
+    "crates/fv_print",
+    "crates/fv_scan",
+    "crates/fv_burning",
+    "crates/fv_cad",
+    "crates/fv_svg",
+    "crates/fv_gui",
+    "crates/freeview",
 ]
 resolver = "2"
 
@@ -49,45 +50,45 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
-wv_core = { path = "crates/wv_core" }
-wv_plugin_api = { path = "crates/wv_plugin_api" }
-wv_formats = { path = "crates/wv_formats" }
-wv_effects = { path = "crates/wv_effects" }
-wv_8bf = { path = "crates/wv_8bf" }
-wv_host = { path = "crates/wv_host" }
-wv_document = { path = "crates/wv_document" }
-wv_apng = { path = "crates/wv_apng" }
-wv_metadata = { path = "crates/wv_metadata" }
-wv_ocr = { path = "crates/wv_ocr" }
-wv_jpeg = { path = "crates/wv_jpeg" }
-wv_optipng = { path = "crates/wv_optipng" }
-wv_capture = { path = "crates/wv_capture" }
-wv_jxl = { path = "crates/wv_jxl" }
-wv_jpeg2000 = { path = "crates/wv_jpeg2000" }
-wv_xcf = { path = "crates/wv_xcf" }
-wv_dicom = { path = "crates/wv_dicom" }
-wv_mng = { path = "crates/wv_mng" }
-wv_pdf = { path = "crates/wv_pdf" }
-wv_postscript = { path = "crates/wv_postscript" }
-wv_djvu = { path = "crates/wv_djvu" }
-wv_flif = { path = "crates/wv_flif" }
-wv_jpegls = { path = "crates/wv_jpegls" }
-wv_hdp = { path = "crates/wv_hdp" }
-wv_wsq = { path = "crates/wv_wsq" }
-wv_lcms = { path = "crates/wv_lcms" }
-wv_video = { path = "crates/wv_video" }
-wv_paint = { path = "crates/wv_paint" }
-wv_camraw = { path = "crates/wv_camraw" }
-wv_ftp = { path = "crates/wv_ftp" }
-wv_email = { path = "crates/wv_email" }
-wv_slideshow = { path = "crates/wv_slideshow" }
-wv_filmsim = { path = "crates/wv_filmsim" }
-wv_print = { path = "crates/wv_print" }
-wv_scan = { path = "crates/wv_scan" }
-wv_burning = { path = "crates/wv_burning" }
-wv_cad = { path = "crates/wv_cad" }
-wv_svg = { path = "crates/wv_svg" }
-wv_gui = { path = "crates/wv_gui" }
+fv_core = { path = "crates/fv_core" }
+fv_plugin_api = { path = "crates/fv_plugin_api" }
+fv_formats = { path = "crates/fv_formats" }
+fv_effects = { path = "crates/fv_effects" }
+fv_8bf = { path = "crates/fv_8bf" }
+fv_host = { path = "crates/fv_host" }
+fv_document = { path = "crates/fv_document" }
+fv_apng = { path = "crates/fv_apng" }
+fv_metadata = { path = "crates/fv_metadata" }
+fv_ocr = { path = "crates/fv_ocr" }
+fv_jpeg = { path = "crates/fv_jpeg" }
+fv_optipng = { path = "crates/fv_optipng" }
+fv_capture = { path = "crates/fv_capture" }
+fv_jxl = { path = "crates/fv_jxl" }
+fv_jpeg2000 = { path = "crates/fv_jpeg2000" }
+fv_xcf = { path = "crates/fv_xcf" }
+fv_dicom = { path = "crates/fv_dicom" }
+fv_mng = { path = "crates/fv_mng" }
+fv_pdf = { path = "crates/fv_pdf" }
+fv_postscript = { path = "crates/fv_postscript" }
+fv_djvu = { path = "crates/fv_djvu" }
+fv_flif = { path = "crates/fv_flif" }
+fv_jpegls = { path = "crates/fv_jpegls" }
+fv_hdp = { path = "crates/fv_hdp" }
+fv_wsq = { path = "crates/fv_wsq" }
+fv_lcms = { path = "crates/fv_lcms" }
+fv_video = { path = "crates/fv_video" }
+fv_paint = { path = "crates/fv_paint" }
+fv_camraw = { path = "crates/fv_camraw" }
+fv_ftp = { path = "crates/fv_ftp" }
+fv_email = { path = "crates/fv_email" }
+fv_slideshow = { path = "crates/fv_slideshow" }
+fv_filmsim = { path = "crates/fv_filmsim" }
+fv_print = { path = "crates/fv_print" }
+fv_scan = { path = "crates/fv_scan" }
+fv_burning = { path = "crates/fv_burning" }
+fv_cad = { path = "crates/fv_cad" }
+fv_svg = { path = "crates/fv_svg" }
+fv_gui = { path = "crates/fv_gui" }
 image = { version = "0.25", default-features = false, features = ["avif", "bmp", "dds", "exr", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"] }
 thiserror = "2"
 eframe = "0.32"

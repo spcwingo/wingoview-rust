@@ -1,0 +1,12 @@
+[package]
+name = "fv_effects"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+fv_core.workspace = true
+fv_plugin_api.workspace = true
