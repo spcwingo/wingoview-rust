@@ -22,41 +22,24 @@ jobs:
         run: |
           choco install mingw -y --version 12.2.0
 
-      - name: Add mingw to PATH
+      - name: Build Windows executable
         run: |
-          # Add the known mingw paths from winlibs package
-          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin" >> $env:GITHUB_PATH
-          # Also try the mingw32 path if it exists
+          # Add mingw to PATH for this step
+          $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
           if (Test-Path "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin") {
-            echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin" >> $env:GITHUB_PATH
+            $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin"
           }
-
-      - name: Verify mingw installation
-        run: |
+          
+          # Verify mingw
           i686-w64-mingw32-gcc.exe --version
           x86_64-w64-mingw32-gcc.exe --version
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          target: i686-pc-windows-gnu
-
-      - name: Cache cargo registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
-
-      - name: Build Windows executable
-        run: cargo build --release --target i686-pc-windows-gnu -p freeview
+          
+          # Build with mingw in PATH
+          cargo build --release --target i686-pc-windows-gnu -p freeview
 
       - name: Verify executable
         run: |
+          $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
           ls -la target/i686-pc-windows-gnu/release/freeview.exe
           target/i686-pc-windows-gnu/release/freeview.exe --version
 
