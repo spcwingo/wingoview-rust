@@ -12,7 +12,7 @@ jobs:
   build-windows:
     name: Build Windows (i686-pc-windows-gnu)
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -20,7 +20,10 @@ jobs:
 
       - name: Install mingw-w64
         run: |
+          # Install mingw via chocolatey
           choco install mingw -y --version 12.2.0
+          # Verify installation
+          C:\ProgramData\chocolatey\bin\mingw32-gcc.exe --version
           echo "C:\ProgramData\chocolatey\bin" >> $GITHUB_PATH
 
       - name: Install Rust toolchain
