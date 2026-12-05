@@ -14,9 +14,6 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
 
-    env:
-      PATH: "C:\\ProgramData\\chocolatey\\lib\\mingw\\tools\\install\\mingw64\\bin;C:\\ProgramData\\chocolatey\\lib\\mingw\\tools\\install\\mingw32\\bin;${{ env.PATH }}"
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,6 +21,11 @@ jobs:
       - name: Install mingw-w64
         run: |
           choco install mingw -y --version 12.2.0
+
+      - name: Setup mingw PATH
+        run: |
+          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin" >> $GITHUB_PATH
+          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin" >> $GITHUB_PATH
 
       - name: Build Windows executable
         shell: cmd
