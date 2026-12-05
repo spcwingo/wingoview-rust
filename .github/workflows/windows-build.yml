@@ -24,16 +24,17 @@ jobs:
 
       - name: Add mingw to PATH
         run: |
-          # The winlibs package installs to chocolatey lib folder
-          $mingw32 = "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin"
-          $mingw64 = "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
-          if (Test-Path $mingw32) { echo "$mingw32" >> $env:GITHUB_PATH }
-          if (Test-Path $mingw64) { echo "$mingw64" >> $env:GITHUB_PATH }
+          # Add the known mingw paths from winlibs package
+          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin" >> $env:GITHUB_PATH
+          # Also try the mingw32 path if it exists
+          if (Test-Path "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin") {
+            echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin" >> $env:GITHUB_PATH
+          }
 
       - name: Verify mingw installation
         run: |
-          mingw32-gcc.exe --version
           i686-w64-mingw32-gcc.exe --version
+          x86_64-w64-mingw32-gcc.exe --version
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
