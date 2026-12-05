@@ -25,17 +25,17 @@ jobs:
       - name: Build Windows executable
         shell: cmd
         run: |
-          # Add mingw paths to PATH for this step
+          rem Add mingw paths to PATH for this step
           set PATH=C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin;C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin;%PATH%
           
-          # Verify mingw
+          rem Verify mingw
           i686-w64-mingw32-gcc.exe --version
           x86_64-w64-mingw32-gcc.exe --version
           
-          # Ensure Rust target
+          rem Ensure Rust target
           rustup target add i686-pc-windows-gnu
           
-          # Build
+          rem Build
           cargo build --release --target i686-pc-windows-gnu -p freeview
 
       - name: Verify executable
