@@ -14,6 +14,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
 
+    env:
+      # Add mingw paths to PATH for all steps
+      PATH: "C:\\ProgramData\\chocolatey\\lib\\mingw\\tools\\install\\mingw64\\bin;C:\\ProgramData\\chocolatey\\lib\\mingw\\tools\\install\\mingw32\\bin;${{ env.PATH }}"
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,18 +27,17 @@ jobs:
           choco install mingw -y --version 12.2.0
 
       - name: Build Windows executable
+        shell: cmd
         run: |
-          # Use chocolatey shims which are in PATH
           i686-w64-mingw32-gcc.exe --version
           x86_64-w64-mingw32-gcc.exe --version
-          
-          # Build with mingw shims in PATH
           cargo build --release --target i686-pc-windows-gnu -p freeview
 
       - name: Verify executable
+        shell: cmd
         run: |
-          ls -la target/i686-pc-windows-gnu/release/freeview.exe
-          target/i686-pc-windows-gnu/release/freeview.exe --version
+          dir target\i686-pc-windows-gnu\release\freeview.exe
+          target\i686-pc-windows-gnu\release\freeview.exe --version
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
