@@ -24,22 +24,15 @@ jobs:
 
       - name: Build Windows executable
         run: |
-          # Add mingw to PATH for this step
-          $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
-          if (Test-Path "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin") {
-            $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin"
-          }
-          
-          # Verify mingw
+          # Use chocolatey shims which are in PATH
           i686-w64-mingw32-gcc.exe --version
           x86_64-w64-mingw32-gcc.exe --version
           
-          # Build with mingw in PATH
+          # Build with mingw shims in PATH
           cargo build --release --target i686-pc-windows-gnu -p freeview
 
       - name: Verify executable
         run: |
-          $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
           ls -la target/i686-pc-windows-gnu/release/freeview.exe
           target/i686-pc-windows-gnu/release/freeview.exe --version
 
