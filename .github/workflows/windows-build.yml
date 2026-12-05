@@ -18,24 +18,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install mingw-w64 (both 32 and 64 bit)
+      - name: Download and extract winlibs (contains both 32 and 64 bit mingw)
         run: |
-          choco install mingw -y --version 12.2.0 --params "/COMPONENTS=mingw32,mingw64"
+          $url = "https://github.com/brechtsanders/winlibs_mingw/releases/download/12.2.0-14.0.6-10.0.0-ucrt-r2/winlibs-x86_64-posix-seh-gcc-12.2.0-mingw-w64ucrt-10.0.0-r2.7z"
+          $out = "C:\mingw.7z"
+          Invoke-WebRequest -Uri $url -OutFile $out
+          7z x $out -oC:\mingw -y
+          echo "C:\mingw\mingw64\bin" >> $GITHUB_PATH
+          echo "C:\mingw\mingw32\bin" >> $GITHUB_PATH
 
       - name: Build Windows executable
         shell: cmd
         run: |
-          rem Add mingw paths to PATH for this step
-          set PATH=C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin;C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin;%PATH%
-          
-          rem Verify mingw
           i686-w64-mingw32-gcc.exe --version
           x86_64-w64-mingw32-gcc.exe --version
-          
-          rem Ensure Rust target
           rustup target add i686-pc-windows-gnu
-          
-          rem Build
           cargo build --release --target i686-pc-windows-gnu -p freeview
 
       - name: Verify executable
