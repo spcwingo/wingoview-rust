@@ -22,24 +22,20 @@ jobs:
         run: |
           choco install mingw -y --version 12.2.0 --params "/COMPONENTS=mingw32,mingw64"
 
-      - name: Add mingw to PATH
-        run: |
-          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin" >> $GITHUB_PATH
-          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin" >> $GITHUB_PATH
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          target: i686-pc-windows-gnu
-
-      - name: Ensure Windows target is installed
-        run: rustup target add i686-pc-windows-gnu
-
       - name: Build Windows executable
         shell: cmd
         run: |
+          # Add mingw paths to PATH for this step
+          set PATH=C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin;C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin;%PATH%
+          
+          # Verify mingw
           i686-w64-mingw32-gcc.exe --version
           x86_64-w64-mingw32-gcc.exe --version
+          
+          # Ensure Rust target
+          rustup target add i686-pc-windows-gnu
+          
+          # Build
           cargo build --release --target i686-pc-windows-gnu -p freeview
 
       - name: Verify executable
