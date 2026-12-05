@@ -20,23 +20,20 @@ jobs:
 
       - name: Install mingw-w64 (both 32 and 64 bit)
         run: |
-          # Install both 32-bit and 64-bit mingw via chocolatey
-          choco install mingw -y --version 12.2.0 --params "/installArgs:'/COMPONENTS=mingw32,mingw64'"
-
-      - name: Find mingw paths
-        id: mingw
-        run: |
-          $mingw32 = "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin"
-          $mingw64 = "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
-          if (Test-Path $mingw32) { echo "mingw32=$mingw32" >> $GITHUB_OUTPUT }
-          if (Test-Path $mingw64) { echo "mingw64=$mingw64" >> $GITHUB_OUTPUT }
-          echo "Found mingw32: $(Test-Path $mingw32)"
-          echo "Found mingw64: $(Test-Path $mingw64)"
+          choco install mingw -y --version 12.2.0 --params "/COMPONENTS=mingw32,mingw64"
 
       - name: Add mingw to PATH
         run: |
-          if ("${{ steps.mingw.outputs.mingw32 }}" -ne "") { echo "${{ steps.mingw.outputs.mingw32 }}" >> $GITHUB_PATH }
-          if ("${{ steps.mingw.outputs.mingw64 }}" -ne "") { echo "${{ steps.mingw.outputs.mingw64 }}" >> $GITHUB_PATH }
+          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin" >> $GITHUB_PATH
+          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin" >> $GITHUB_PATH
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          target: i686-pc-windows-gnu
+
+      - name: Ensure Windows target is installed
+        run: rustup target add i686-pc-windows-gnu
 
       - name: Build Windows executable
         shell: cmd
