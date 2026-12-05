@@ -20,11 +20,25 @@ jobs:
 
       - name: Install mingw-w64
         run: |
-          # Install mingw via chocolatey
           choco install mingw -y --version 12.2.0
-          # The actual mingw binaries are in the chocolatey lib folder
-          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin" >> $GITHUB_PATH
-          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin" >> $GITHUB_PATH
+
+      - name: Find mingw
+        id: mingw
+        run: |
+          # Find the actual mingw installation path
+          $mingw32 = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin\mingw32-gcc.exe" -ErrorAction SilentlyContinue
+          $mingw64 = Get-ChildItem -Path "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin\i686-w64-mingw32-gcc.exe" -ErrorAction SilentlyContinue
+          
+          if ($mingw32) {
+            $path32 = Split-Path $mingw32.FullName
+            echo "mingw32_path=$path32" >> $GITHUB_OUTPUT
+            echo "$path32" >> $GITHUB_PATH
+          }
+          if ($mingw64) {
+            $path64 = Split-Path $mingw64.FullName
+            echo "mingw64_path=$path64" >> $GITHUB_OUTPUT
+            echo "$path64" >> $GITHUB_PATH
+          }
 
       - name: Verify mingw installation
         run: |
