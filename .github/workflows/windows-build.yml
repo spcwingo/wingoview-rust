@@ -22,26 +22,29 @@ jobs:
         run: |
           choco install mingw -y --version 12.2.0
 
-      - name: Setup mingw PATH
-        run: |
-          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin" >> $GITHUB_PATH
-          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin" >> $GITHUB_PATH
-
-      - name: Install Rust toolchain with Windows target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          target: i686-pc-windows-gnu
-
       - name: Build Windows executable
-        shell: cmd
+        shell: pwsh
         run: |
+          # Add mingw to PATH for this PowerShell session
+          $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
+          if (Test-Path "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin") {
+            $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin"
+          }
+          
+          # Verify mingw
           i686-w64-mingw32-gcc.exe --version
           x86_64-w64-mingw32-gcc.exe --version
+          
+          # Build with mingw in PATH
           cargo build --release --target i686-pc-windows-gnu -p freeview
 
       - name: Verify executable
-        shell: cmd
+        shell: pwsh
         run: |
+          $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
+          if (Test-Path "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin") {
+            $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin"
+          }
           dir target\i686-pc-windows-gnu\release\freeview.exe
           target\i686-pc-windows-gnu\release\freeview.exe --version
 
