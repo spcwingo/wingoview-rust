@@ -23,28 +23,15 @@ jobs:
           choco install mingw -y --version 12.2.0
 
       - name: Build Windows executable
-        shell: pwsh
+        shell: cmd
         run: |
-          # Add mingw to PATH for this PowerShell session
-          $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
-          if (Test-Path "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin") {
-            $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin"
-          }
-          
-          # Verify mingw
-          i686-w64-mingw32-gcc.exe --version
-          x86_64-w64-mingw32-gcc.exe --version
-          
-          # Build with mingw in PATH
+          "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin\i686-w64-mingw32-gcc.exe" --version
+          "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin\x86_64-w64-mingw32-gcc.exe" --version
           cargo build --release --target i686-pc-windows-gnu -p freeview
 
       - name: Verify executable
-        shell: pwsh
+        shell: cmd
         run: |
-          $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
-          if (Test-Path "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin") {
-            $env:PATH += ";C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw32\bin"
-          }
           dir target\i686-pc-windows-gnu\release\freeview.exe
           target\i686-pc-windows-gnu\release\freeview.exe --version
 
