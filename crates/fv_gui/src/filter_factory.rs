@@ -260,7 +260,7 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
 
     let mut continue_anyway = false;
 
-    egui::Window::new("⚠ Filter Factory Unavailable")
+    egui::Window::new("⚠ Windows 8BF Runtime Required")
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
@@ -269,7 +269,7 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
             ui.set_max_width(500.0);
             ui.vertical(|ui| {
                 ui.add_space(10.0);
-                ui.heading("⚠ Filter Factory Plugins Unavailable");
+                ui.heading("⚠ Windows 8BF Dependencies Missing");
                 ui.add_space(5.0);
                 ui.label(filter_factory_status_message());
                 ui.add_space(10.0);
@@ -277,7 +277,10 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
                 ui.separator();
                 ui.add_space(5.0);
 
-                ui.label("Filter Factory plugins require additional runtime components that are not installed:");
+                ui.label("FreeView's native libfv_plugin_runtime.so supports plugins compiled natively for Linux.");
+                ui.label("It cannot execute existing Windows .8bf binaries; those still require Wine and the Windows runtime DLLs.");
+                ui.add_space(10.0);
+                ui.label("To run this Windows Filter Factory plugin, install the missing components:");
                 ui.add_space(5.0);
 
                 // List missing components with download links
@@ -321,7 +324,7 @@ pub fn show_filter_factory_warning(ui: &mut egui::Ui) -> bool {
                     ui.label("4. Restart FreeView");
                     ui.add_space(5.0);
                     ui.hyperlink_to(
-                        "On Linux: 8BF filters require Wine to be installed.",
+                        "Wine is required on Linux/Unix to run existing Windows .8bf plugins.",
                         FilterFactoryDownloadUrls::WINEHQ,
                     );
                 });

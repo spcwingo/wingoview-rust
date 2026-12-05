@@ -33,7 +33,7 @@ cargo run -p fv_slideshow --bin create -- target/release/freeview slideshow.exe 
 - PostScript/EPS rendering, WPG/Photo CD/JPM backends, and FFmpeg fallback for additional inputs. External fallback currently selects the first frame unless a codec exposes page selection.
 - EXIF/IPTC fields, JPEG COM, PNG text chunks, and metadata warnings in `/fullinfo` output; Unicode IPTC editing through the Options menu with unknown-dataset preservation; Tesseract OCR with selectable language through the GUI Options menu or F9.
 - Windows `GetPlugInInfo`, `Read_QOI_W`, and `SaveQOI_W` compatibility exports. DIB conversion supports uncompressed 24-bit BGR and 32-bit BGRA buffers. The original plugin's paletted-alpha variant is not implemented.
-- Native `libfv_plugin_runtime.so` exports 25 fixed-point conversion, arithmetic, hypotenuse, and PackBits helpers, validated against reference vectors from the supplied Windows `Plugin.dll`. This is for newly compiled native plugins; existing Windows `.8bf` machine code still requires Wine/Windows or per-plugin porting.
+- Native `libfv_plugin_runtime.so` exports 90 fixed-point, PackBits, pointer/handle, host-callback, file/fork, random, timing, geometry, trigonometric, square-root, rectangle, and scalar helpers, validated against reference vectors from the supplied Windows `Plugin.dll`. This is for newly compiled native plugins; existing Windows `.8bf` machine code still requires Wine/Windows or per-plugin porting.
 
 Codec boundaries are explicit: XCF currently handles normal source-over layers without masks; MNG handles embedded PNG streams with mode-1 FRAM delays, while other framing modes and composition chunks return errors; FLIF handles single-frame 8-bit images; JPEG XL animation, JPEG-LS interleaved scans, JPEG XR deep/CMYK formats, encrypted PDFs, and unavailable DICOM transfer syntaxes return errors. JPM support is a backend path, not a complete compound-document implementation.
 
@@ -63,8 +63,8 @@ Animation timing for formats other than GIF, APNG, and simple embedded-PNG MNG s
 - `cargo fmt --all -- --check`
 - `cargo clippy --workspace --all-targets -- -D warnings`
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`
-- `cargo test --workspace --no-fail-fast`: 219 tests across 87 suites
-- `cargo test --workspace --release`: 219 tests across 87 suites
+- `cargo test --workspace --no-fail-fast`: 247 tests across 87 suites
+- `cargo test --workspace --release`: 247 tests across 87 suites
 - `cargo test -p freeview --test gui_smoke`: launches the viewer on a virtual display and waits for its window (uses `xvfb-run` plus `xdotool`; skips when neither a virtual nor an explicit `FREEVIEW_GUI_SMOKE_DISPLAY` is available)
 - Actual GUI slideshow timing/close, Sepia, brightness apply/reset/cancel, Adobe RGB conversion matching LittleCMS, brush/line/rectangle painting and styled text placement, and a 0.5-second 16×16 video export
 - Real LibRaw DNG decode (64×64) and host routing without generic TIFF decoding
